@@ -3,7 +3,6 @@
  * si no hay datos, no hay recomendación. La app no paga, no mueve dinero,
  * no contacta acreedores ni envía mensajes: solo sugiere al usuario.
  */
-import type { Route } from 'next';
 import { addDaysIso, daysBetween, isBetween, weekStart, type IsoDate } from '@/shared/lib/dates';
 import { isAccountConfirmed } from './availability';
 import { agreedDate, isBalanceConfirmed, isOpenDebt } from './debts';
@@ -16,7 +15,7 @@ export interface NextAction {
   key: string;
   title: string;
   reason: string;
-  href: Route;
+  href: string;
   /** Menor = más importante. */
   rank: number;
 }
@@ -172,7 +171,7 @@ export interface Reminder {
     | 'income';
   /** Explicación corta (opcional). */
   detail?: string;
-  href: Route;
+  href: string;
 }
 
 /** Recordatorios internos de los próximos `days` días (se muestran en la app; no hay envío externo). */

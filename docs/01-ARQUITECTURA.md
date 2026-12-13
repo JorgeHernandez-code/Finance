@@ -124,6 +124,23 @@ app/(dashboard)/debts/page.tsx
 
 Esto permite construir módulo por módulo (como pediste, por fases) sin romper los anteriores, y es la base para que el proyecto pueda convertirse en SaaS: basta con añadir `organization_id` junto a `user_id` el día que haya multi-usuario real.
 
+### 3.3 Composición e inyección de dependencias
+
+Las clases concretas de Supabase solo se instancian en la **raíz de composición**:
+
+- **Servidor:** páginas y Server Actions de `src/app` (crean el cliente con cookies y los repositorios).
+- **Cliente:** `src/app/_composition/clientServices.ts` arma un `ClientServices` (interfaces de `domain/repositories`) y `app/providers.tsx` lo inyecta con `<ServicesProvider>`. Los hooks y componentes lo piden con `useServices()`; nunca importan `@/infrastructure`.
+
+Los límites se hacen cumplir con `no-restricted-imports` en `eslint.config.mjs` (corre en CI con `npm run lint`):
+
+| Capa | Puede importar | No puede importar |
+| --- | --- | --- |
+| `domain` | `shared` | `application`, `infrastructure`, `presentation`, `app`, `next`, `react`, `@supabase/*` |
+| `application` | `domain`, `shared` | `infrastructure`, `presentation`, `app` |
+| `presentation` | `domain`, `application`, `shared`, Server Actions de `app` | `infrastructure` |
+
+Por eso el dominio usa `string` para los enlaces (`href`) y presentation hace el cast a `Route` de Next.
+
 ## 4. Sistema de diseño (preparación para Fase 2 — UI/UX)
 
 - **Tema:** oscuro por defecto, claro opcional. Tokens de color en CSS variables (`--background`, `--surface`, `--surface-glass`, `--accent`, `--danger`, `--success`) para poder theming en tiempo real.

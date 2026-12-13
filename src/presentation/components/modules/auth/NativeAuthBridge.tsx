@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Capacitor } from '@capacitor/core';
 import { App, type URLOpenListenerEvent } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
-import { createClient } from '@/infrastructure/supabase/client';
+import { useServices } from '@/presentation/providers/ServicesProvider';
 
 /**
  * Google bloquea el login OAuth dentro de un WebView embebido (el que usa
@@ -21,6 +21,7 @@ import { createClient } from '@/infrastructure/supabase/client';
  */
 export function NativeAuthBridge() {
   const router = useRouter();
+  const services = useServices();
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -30,20 +31,24 @@ export function NativeAuthBridge() {
       const code = url.searchParams.get('code');
       if (!code) return;
 
-      const supabase = createClient();
-      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      let failed = false;
+      try {
+        await services().browserAuth.exchangeCodeForSession(code);
+      } catch {
+        failed = true;
+      }
 
       await Browser.close().catch(() => {
         // Puede que el navegador del sistema ya se haya cerrado solo — no es un error real.
       });
 
-      router.replace(error ? '/login?error=auth_callback_failed' : '/dashboard');
+      router.replace(failed ? '/login?error=auth_callback_failed' : '/dashboard');
     });
 
     return () => {
       void listener.then((handle) => handle.remove());
     };
-  }, [router]);
+  }, [router, services]);
 
   return null;
 }

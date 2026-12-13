@@ -1,8 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { createClient } from '@/infrastructure/supabase/client';
-import { SupabaseCalendarRepository } from '@/infrastructure/supabase/repositories/SupabaseCalendarRepository';
+import { useServices } from '@/presentation/providers/ServicesProvider';
 import { GetCalendarEvents } from '@/application/use-cases/calendar/GetCalendarEvents';
 import type { CalendarEvent } from '@/domain/entities/CalendarEvent';
 
@@ -21,11 +20,12 @@ export function useCalendarEvents(
 ) {
   const isInitialRange = from === initialRange.from && to === initialRange.to;
 
+  const services = useServices();
+
   return useQuery({
     queryKey: ['calendar-events', userId, from, to],
     queryFn: async () => {
-      const supabase = createClient();
-      return new GetCalendarEvents(new SupabaseCalendarRepository(supabase)).execute(userId, { from, to });
+      return new GetCalendarEvents(services().calendar).execute(userId, { from, to });
     },
     initialData: isInitialRange ? initialData : undefined,
     placeholderData: (previous) => previous,

@@ -234,7 +234,7 @@ export function DashboardView({ data }: { data: FinanceOverview }) {
                 {data.actions.map((a) => (
                   <li key={a.key}>
                     <Link
-                      href={a.href}
+                      href={a.href as Route}
                       className="flex items-center justify-between gap-3 py-2.5 hover:text-primary"
                     >
                       <span>
@@ -266,7 +266,7 @@ export function DashboardView({ data }: { data: FinanceOverview }) {
                 {data.reminders.slice(0, 6).map((r) => (
                   <li key={r.key}>
                     <Link
-                      href={r.href}
+                      href={r.href as Route}
                       className="flex items-center justify-between gap-2 hover:text-primary"
                     >
                       <span className="truncate">{r.title}</span>

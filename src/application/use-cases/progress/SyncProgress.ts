@@ -6,7 +6,7 @@ import {
 } from '@/domain/finance/healthScore';
 import { pendingXp } from '@/domain/finance/progress';
 import type { FinancialSnapshot } from '@/domain/finance/snapshot';
-import type { SupabaseProgressRepository } from '@/infrastructure/supabase/repositories/SupabaseProgressRepository';
+import type { IProgressRepository } from '@/domain/repositories/IProgressRepository';
 
 export interface SyncResult {
   snapshot: FinancialSnapshot;
@@ -23,7 +23,7 @@ export interface SyncResult {
  * si aún no estaba cerrado. Los periodos cerrados no se recalculan.
  */
 export class SyncProgress {
-  constructor(private readonly progressRepository: SupabaseProgressRepository) {}
+  constructor(private readonly progressRepository: IProgressRepository) {}
 
   async execute(userId: string, snapshot: FinancialSnapshot): Promise<SyncResult> {
     const pending = pendingXp(snapshot);

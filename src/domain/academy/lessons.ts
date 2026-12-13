@@ -9,7 +9,6 @@
  * La sección "Aplicación a tu situación" se calcula con los datos reales
  * del usuario (LessonContext) y dice claramente cuando falta información.
  */
-import type { Route } from 'next';
 import { MIN_EXERCISE_LENGTH } from './constants';
 
 export { MIN_EXERCISE_LENGTH };
@@ -45,7 +44,7 @@ export interface Lesson {
   example: string;
   exercise: { prompt: string; placeholder: string };
   applyToMe: (ctx: LessonContext) => string;
-  action: { label: string; href: Route };
+  action: { label: string; href: string };
   quiz: { question: string; options: string[]; correctIndex: number; explanation: string };
   xp: number;
   /** Solo si la lección cita normas o datos sensibles al tiempo. */

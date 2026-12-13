@@ -1,13 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/shared/types/database';
 import type { HealthScore, StoredHealthSnapshot } from '@/domain/finance/healthScore';
-import type { PendingXp } from '@/domain/finance/progress';
-
-export type XpGrant = Omit<PendingXp, 'sourceType'> & { sourceType: PendingXp['sourceType'] | 'lesson' };
+import type {
+  IProgressRepository,
+  LessonProgressRecord,
+  XpGrant,
+} from '@/domain/repositories/IProgressRepository';
 import { friendlyDbError } from '../mappers';
 
+export type { XpGrant };
+
 /** Escrituras de check-ins, lecciones, XP e historial del índice. Todo bajo RLS. */
-export class SupabaseProgressRepository {
+export class SupabaseProgressRepository implements IProgressRepository {
   constructor(private readonly client: SupabaseClient<Database>) {}
 
   async recordCheckin(
@@ -44,7 +48,7 @@ export class SupabaseProgressRepository {
     }
   }
 
-  async getLessonProgress(userId: string, lessonId: string) {
+  async getLessonProgress(userId: string, lessonId: string): Promise<LessonProgressRecord | null> {
     const { data } = await this.client
       .from('lesson_progress')
       .select('*')

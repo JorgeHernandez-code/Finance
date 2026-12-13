@@ -5,7 +5,8 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { toast } from 'sonner';
 import { googleSignInAction } from '@/app/(auth)/actions';
-import { createClient } from '@/infrastructure/supabase/client';
+import type { IBrowserAuthService } from '@/domain/repositories/IAuthRepository';
+import { useServices } from '@/presentation/providers/ServicesProvider';
 import { Button } from '@/presentation/components/ui/button';
 
 const NATIVE_REDIRECT_URL = 'com.jorgehernandez.finance://auth/callback';
@@ -17,24 +18,22 @@ const NATIVE_REDIRECT_URL = 'com.jorgehernandez.finance://auth/callback';
  * Google client-side con skipBrowserRedirect y se abre en el navegador del
  * sistema — NativeAuthBridge recoge el regreso por deep link.
  */
-async function signInWithGoogleNative() {
-  const supabase = createClient();
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: NATIVE_REDIRECT_URL, skipBrowserRedirect: true },
-  });
-
-  if (error || !data.url) {
+async function signInWithGoogleNative(auth: IBrowserAuthService) {
+  let url: string;
+  try {
+    url = await auth.getGoogleOAuthUrl(NATIVE_REDIRECT_URL);
+  } catch {
     toast.error('No se pudo iniciar el login con Google.');
     return;
   }
 
-  await Browser.open({ url: data.url });
+  await Browser.open({ url });
 }
 
 export function GoogleButton() {
   const [isNativeLoading, setIsNativeLoading] = useState(false);
   const isNative = Capacitor.isNativePlatform();
+  const services = useServices();
 
   if (isNative) {
     return (
@@ -46,7 +45,7 @@ export function GoogleButton() {
         onClick={async () => {
           setIsNativeLoading(true);
           try {
-            await signInWithGoogleNative();
+            await signInWithGoogleNative(services().browserAuth);
           } finally {
             setIsNativeLoading(false);
           }

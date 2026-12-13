@@ -6,6 +6,8 @@ import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'sonner';
 import { TooltipProvider } from '@/presentation/components/ui/tooltip';
 import { NativeAuthBridge } from '@/presentation/components/modules/auth/NativeAuthBridge';
+import { ServicesProvider } from '@/presentation/providers/ServicesProvider';
+import { createClientServices } from './_composition/clientServices';
 
 /**
  * Providers globales de la app. Vive en app/ (no en presentation/) porque es
@@ -30,23 +32,25 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} themes={['dark', 'light']}>
-        <TooltipProvider delayDuration={200}>
-          <NativeAuthBridge />
-          {children}
-          <Toaster
-            theme="dark"
-            position="bottom-right"
-            toastOptions={{
-              classNames: {
-                toast: 'glass !rounded-lg !text-foreground !border-border',
-                description: '!text-muted-foreground',
-              },
-            }}
-          />
-        </TooltipProvider>
-      </ThemeProvider>
-    </QueryClientProvider>
+    <ServicesProvider create={createClientServices}>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} themes={['dark', 'light']}>
+          <TooltipProvider delayDuration={200}>
+            <NativeAuthBridge />
+            {children}
+            <Toaster
+              theme="dark"
+              position="bottom-right"
+              toastOptions={{
+                classNames: {
+                  toast: 'glass !rounded-lg !text-foreground !border-border',
+                  description: '!text-muted-foreground',
+                },
+              }}
+            />
+          </TooltipProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </ServicesProvider>
   );
 }

@@ -1,8 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { createClient } from '@/infrastructure/supabase/client';
-import { SupabaseReportRepository } from '@/infrastructure/supabase/repositories/SupabaseReportRepository';
+import { useServices } from '@/presentation/providers/ServicesProvider';
 import { GetYearlyReport } from '@/application/use-cases/reports/GetYearlyReport';
 import type { ReportSummary } from '@/domain/entities/Report';
 
@@ -12,12 +11,17 @@ import type { ReportSummary } from '@/domain/entities/Report';
  * año recién seleccionado, en vez de parpadear a vacío (mismo patrón que
  * useTransactions).
  */
-export function useReportSummary(userId: string, year: number, initialYear: number, initialData: ReportSummary) {
+export function useReportSummary(
+  userId: string,
+  year: number,
+  initialYear: number,
+  initialData: ReportSummary
+) {
+  const services = useServices();
   return useQuery({
     queryKey: ['report', userId, year],
     queryFn: async () => {
-      const supabase = createClient();
-      return new GetYearlyReport(new SupabaseReportRepository(supabase)).execute(userId, year);
+      return new GetYearlyReport(services().reports).execute(userId, year);
     },
     initialData: year === initialYear ? initialData : undefined,
     placeholderData: (previous) => previous,

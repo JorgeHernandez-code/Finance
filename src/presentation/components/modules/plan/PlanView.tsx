@@ -1,3 +1,4 @@
+import type { Route } from 'next';
 import Link from 'next/link';
 import { CheckCircle2, Circle, MinusCircle, AlertTriangle } from 'lucide-react';
 import type { FinancialPlan, Objective } from '@/domain/finance/plan';
@@ -49,7 +50,10 @@ function ObjectiveRow({ o }: { o: Objective }) {
         {o.state === 'pending' && o.action && (
           <div>
             {'href' in o.action ? (
-              <Link href={o.action.href} className="text-xs font-medium text-primary hover:underline">
+              <Link
+                href={o.action.href as Route}
+                className="text-xs font-medium text-primary hover:underline"
+              >
                 {o.action.label} →
               </Link>
             ) : isCheckinKey(o.action.checkin) ? (

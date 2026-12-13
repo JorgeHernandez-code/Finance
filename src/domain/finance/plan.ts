@@ -6,7 +6,6 @@
  * se recomiendan inversiones mientras no se cumplan las condiciones de la
  * etapa 6, y no se asume capacidad de ahorro positiva.
  */
-import type { Route } from 'next';
 import { addDaysIso, daysBetween, monthStart, type IsoDate } from '@/shared/lib/dates';
 import { sumMoney } from '@/shared/lib/money';
 import {
@@ -29,7 +28,7 @@ export interface Objective {
   state: ObjectiveState;
   evidence: string;
   /** Acción concreta para avanzar (si está pendiente). */
-  action?: { label: string; href: Route } | { label: string; checkin: string };
+  action?: { label: string; href: string } | { label: string; checkin: string };
 }
 
 export interface Stage {

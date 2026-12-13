@@ -1,8 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { createClient } from '@/infrastructure/supabase/client';
-import { SupabaseTransactionRepository } from '@/infrastructure/supabase/repositories/SupabaseTransactionRepository';
+import { useServices } from '@/presentation/providers/ServicesProvider';
 import { ListTransactions } from '@/application/use-cases/transactions/ListTransactions';
 import type { TransactionFiltersDto } from '@/application/dto/transaction';
 import type { TransactionListResult } from '@/domain/entities/Transaction';
@@ -14,12 +13,16 @@ import type { TransactionListResult } from '@/domain/entities/Transaction';
  * mantiene la tabla anterior visible mientras llega la página/filtro nuevo,
  * en vez de parpadear a vacío.
  */
-export function useTransactions(userId: string, filters: TransactionFiltersDto, initialData: TransactionListResult) {
+export function useTransactions(
+  userId: string,
+  filters: TransactionFiltersDto,
+  initialData: TransactionListResult
+) {
+  const services = useServices();
   return useQuery({
     queryKey: ['transactions', userId, filters],
     queryFn: async () => {
-      const supabase = createClient();
-      const useCase = new ListTransactions(new SupabaseTransactionRepository(supabase));
+      const useCase = new ListTransactions(services().transactions);
       return useCase.execute(userId, filters);
     },
     initialData,

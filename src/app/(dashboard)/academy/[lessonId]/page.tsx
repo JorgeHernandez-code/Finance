@@ -1,3 +1,4 @@
+import type { Route } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/infrastructure/supabase/server';
@@ -69,7 +70,7 @@ export default async function LessonPage({ params }: { params: Promise<{ lessonI
         </CardHeader>
         <CardContent className="flex flex-col gap-2 text-sm">
           <p>{applied}</p>
-          <Link href={lesson.action.href} className="font-medium text-primary hover:underline">
+          <Link href={lesson.action.href as Route} className="font-medium text-primary hover:underline">
             4. Acción recomendada: {lesson.action.label} →
           </Link>
         </CardContent>
