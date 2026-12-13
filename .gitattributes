@@ -1,0 +1,20 @@
+# Saltos de línea normalizados a LF en el repositorio y en el working tree,
+# sin importar core.autocrlf (evita que Windows marque todo como modificado).
+* text=auto eol=lf
+
+# Scripts de Windows: CRLF en el working tree.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binarios: nunca tocar sus bytes.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.jar binary
+*.keystore binary
+*.jks binary
+*.woff binary
+*.woff2 binary
