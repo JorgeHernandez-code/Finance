@@ -9,6 +9,15 @@ import { daysBetween } from '@/shared/lib/dates';
 import { consolidate, type Consolidated } from './fx';
 import type { FinancialSnapshot, SnapshotAccount, SnapshotGoal } from './snapshot';
 
+/**
+ * ¿Un gasto de `amount` dejaría la cuenta bajo cero? Devuelve el saldo que
+ * quedaría (negativo) o null si no queda en negativo.
+ */
+export function wouldGoNegative(currentBalance: number, amount: number): number | null {
+  const after = subtractMoney(currentBalance, amount);
+  return after < 0 ? after : null;
+}
+
 /** Un saldo conciliado hace más de esto se considera pendiente de confirmar. */
 export const RECONCILIATION_FRESH_DAYS = 35;
 
@@ -37,8 +46,17 @@ export interface CurrencyAvailability {
   confirmed: number;
   pendingConfirmation: number;
   reserved: number;
-  /** total − reservado. Negativo = hay más reservado que dinero. */
+  /** Disponible real − reservado. Negativo = hay más reservado que dinero. */
   free: number;
+  /**
+   * Dinero disponible REAL: suma de los saldos ≥ 0. Una cuenta es dinero
+   * que existe (como efectivo): un saldo negativo es un error de registro
+   * (p. ej. pagos sin el ingreso que los financió), no dinero que se debe,
+   * así que nunca resta. Lo que se debe está en Deudas y no se netea aquí.
+   */
+  realAvailable: number;
+  /** Suma de los saldos negativos (para avisar; no es deuda). */
+  negativeTotal: number;
 }
 
 export interface Availability {
@@ -49,6 +67,8 @@ export interface Availability {
   /** Reservas de metas sin cuenta asociada, por moneda (se descuentan del total de esa moneda). */
   unassignedReservations: CurrencyTotals;
   hasAccounts: boolean;
+  /** Cuentas con saldo negativo: hay que conciliarlas (ajuste) o registrar el ingreso que falta. */
+  negativeAccounts: AccountAvailability[];
 }
 
 /**
@@ -88,17 +108,21 @@ export function computeAvailability(snapshot: FinancialSnapshot): Availability {
     const total = sumMoney(inCurrency.map((a) => a.currentBalance));
     const confirmed = sumMoney(inCurrency.filter((a) => a.confirmed).map((a) => a.currentBalance));
     const reserved = sumMoney([...inCurrency.map((a) => a.reserved), unassignedReservations[currency] ?? 0]);
+    const realAvailable = sumMoney(inCurrency.map((a) => Math.max(a.currentBalance, 0)));
     return {
       currency,
+      realAvailable,
+      negativeTotal: sumMoney(inCurrency.map((a) => Math.min(a.currentBalance, 0))),
       total,
       confirmed,
       pendingConfirmation: subtractMoney(total, confirmed),
       reserved,
-      free: subtractMoney(total, reserved),
+      free: subtractMoney(realAvailable, reserved),
     };
   });
 
-  const totals = Object.fromEntries(byCurrency.map((c) => [c.currency, c.total]));
+  // Los consolidados parten del dinero real: una cuenta en negativo no resta.
+  const totals = Object.fromEntries(byCurrency.map((c) => [c.currency, c.realAvailable]));
   const frees = Object.fromEntries(byCurrency.map((c) => [c.currency, c.free]));
 
   return {
@@ -108,5 +132,6 @@ export function computeAvailability(snapshot: FinancialSnapshot): Availability {
     freeCop: consolidate(frees, 'COP', snapshot.rates, today),
     unassignedReservations,
     hasAccounts: accounts.length > 0,
+    negativeAccounts: accounts.filter((a) => a.currentBalance < 0),
   };
 }

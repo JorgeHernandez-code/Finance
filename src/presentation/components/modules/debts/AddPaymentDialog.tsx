@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { addDebtPaymentAction } from '@/app/(dashboard)/debts/actions';
+import { withNegativeGuard } from '@/presentation/lib/negativeBalance';
 import type { Debt } from '@/domain/entities/Debt';
 import { formatMaybeMoney, formatMoney } from '@/shared/lib/format';
 import { todayIso } from '@/shared/lib/dates';
@@ -73,19 +74,28 @@ export function AddPaymentDialog({
     event.preventDefault();
     if (!debt) return;
     setSubmitting(true);
-    const result = await addDebtPaymentAction({
-      debtId: debt.id,
-      amount: Number(amount),
-      paymentDate: date,
-      interestAmount: interest === '' ? null : Number(interest),
-      feesAmount: fees === '' ? null : Number(fees),
-      notes: notes || null,
-      accountId,
-      categoryId,
-      idempotencyKey,
-    });
+    const result = await withNegativeGuard((confirmNegative) =>
+      addDebtPaymentAction(
+        {
+          debtId: debt.id,
+          amount: Number(amount),
+          paymentDate: date,
+          interestAmount: interest === '' ? null : Number(interest),
+          feesAmount: fees === '' ? null : Number(fees),
+          notes: notes || null,
+          accountId,
+          categoryId,
+          idempotencyKey,
+        },
+        { confirmNegative }
+      )
+    );
     setSubmitting(false);
 
+    if (!result) {
+      toast.info('No se registró: la cuenta quedaría en negativo.');
+      return;
+    }
     if (result.error) {
       toast.error(result.error);
       return;

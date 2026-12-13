@@ -28,6 +28,7 @@ export function ReconcileDialog({ account, onOpenChange }: Props) {
   const [statement, setStatement] = useState('');
   const [date, setDate] = useState(todayIso());
   const [notes, setNotes] = useState('');
+  const [adjust, setAdjust] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -35,6 +36,7 @@ export function ReconcileDialog({ account, onOpenChange }: Props) {
     setStatement('');
     setDate(todayIso());
     setNotes('');
+    setAdjust(true);
   }, [account]);
 
   const diff =
@@ -49,6 +51,7 @@ export function ReconcileDialog({ account, onOpenChange }: Props) {
       statementBalance: Number(statement),
       reconciledOn: date,
       notes: notes || null,
+      adjust: adjust && diff !== 0,
     });
     setSubmitting(false);
     if (result.error) {
@@ -58,7 +61,9 @@ export function ReconcileDialog({ account, onOpenChange }: Props) {
     toast.success(
       result.difference === 0
         ? 'Cuenta conciliada: el saldo coincide.'
-        : `Conciliación registrada. Diferencia de ${formatMoney(result.difference ?? 0, account.currency)}: revisa qué movimiento falta.`
+        : result.adjusted
+          ? `Saldo corregido con un ajuste de ${formatMoney(result.difference ?? 0, account.currency)}. No cuenta como ingreso ni gasto.`
+          : `Conciliación registrada. Diferencia de ${formatMoney(result.difference ?? 0, account.currency)}: revisa qué movimiento falta.`
     );
     onOpenChange(false);
     router.refresh();
@@ -71,8 +76,8 @@ export function ReconcileDialog({ account, onOpenChange }: Props) {
           <DialogTitle>Conciliar {account?.name}</DialogTitle>
           <DialogDescription>
             Escribe el saldo que ves hoy en tu banco o billetera. Finance calcula{' '}
-            {account ? formatMoney(account.currentBalance, account.currency) : ''}. No se ajusta nada
-            automáticamente.
+            {account ? formatMoney(account.currentBalance, account.currency) : ''}. Si no coincide, puedes
+            corregirlo con un ajuste de conciliación (no es ingreso ni gasto; no borra movimientos).
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
@@ -82,6 +87,7 @@ export function ReconcileDialog({ account, onOpenChange }: Props) {
               type="number"
               inputMode="decimal"
               step="0.01"
+              min="0"
               required
               value={statement}
               onChange={(e) => setStatement(e.target.value)}
@@ -93,6 +99,20 @@ export function ReconcileDialog({ account, onOpenChange }: Props) {
                 ? 'Coincide con el saldo calculado.'
                 : `Diferencia: ${formatMoney(diff, account?.currency)}. ${diff > 0 ? 'Puede faltar registrar un ingreso.' : 'Puede faltar registrar un gasto.'}`}
             </p>
+          )}
+          {diff !== null && diff !== 0 && (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={adjust}
+                onChange={(e) => setAdjust(e.target.checked)}
+              />
+              <span>
+                Corregir el saldo a este valor con un <strong>ajuste de conciliación</strong>. No se cuenta en
+                ingresos, gastos, reportes, racha ni índice de salud.
+              </span>
+            </label>
           )}
           <Field label="Fecha" htmlFor="reconcile-date">
             <Input
@@ -117,7 +137,7 @@ export function ReconcileDialog({ account, onOpenChange }: Props) {
               Cancelar
             </Button>
             <Button type="submit" disabled={submitting || statement === ''}>
-              {submitting ? 'Guardando...' : 'Registrar conciliación'}
+              {submitting ? 'Guardando...' : adjust && diff ? 'Ajustar saldo' : 'Registrar conciliación'}
             </Button>
           </div>
         </form>

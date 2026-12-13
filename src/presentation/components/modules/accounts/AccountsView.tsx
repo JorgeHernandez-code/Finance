@@ -24,6 +24,7 @@ import {
 import { AccountFormDialog } from './AccountFormDialog';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { ReconcileDialog } from './ReconcileDialog';
+import { MoneyVsDebts, type MoneyVsDebtsProps } from '../shared/MoneyVsDebts';
 
 const TYPE_LABELS: Record<Account['type'], string> = {
   cash: 'Efectivo',
@@ -38,6 +39,8 @@ interface AccountsViewProps {
   initialData: Account[];
   /** Última conciliación por cuenta. */
   reconciliations: Record<string, { date: string; difference: number }>;
+  /** Dinero disponible real vs. lo que debo (calculado en el servidor). */
+  summary: MoneyVsDebtsProps;
 }
 
 function AccountCard({
@@ -111,7 +114,13 @@ function AccountCard({
         </div>
 
         <div className="flex items-center justify-between">
-          <p className="tabular text-lg font-semibold text-foreground">
+          <p
+            className={cn(
+              'tabular text-lg font-semibold',
+              account.currentBalance < 0 ? 'text-danger' : 'text-foreground'
+            )}
+            title={account.currentBalance < 0 ? 'Saldo negativo: concilia la cuenta' : undefined}
+          >
             {formatMoney(account.currentBalance, account.currency)}
           </p>
           {account.isArchived ? (
@@ -129,7 +138,7 @@ function AccountCard({
   );
 }
 
-export function AccountsView({ userId, initialData, reconciliations }: AccountsViewProps) {
+export function AccountsView({ userId, initialData, reconciliations, summary }: AccountsViewProps) {
   const queryClient = useQueryClient();
   const { data: accounts } = useAccounts(userId, initialData);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -172,6 +181,8 @@ export function AccountsView({ userId, initialData, reconciliations }: AccountsV
           <Plus className="size-4" /> Nueva cuenta
         </Button>
       </div>
+
+      {active.length > 0 && <MoneyVsDebts {...summary} />}
 
       {active.length === 0 && archived.length === 0 && (
         <div className="glass rounded-lg p-10 text-center">

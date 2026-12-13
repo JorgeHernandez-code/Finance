@@ -58,7 +58,8 @@ export function summarizeMonth(snapshot: FinancialSnapshot, anyDayOfMonth: IsoDa
   };
 
   for (const t of snapshot.transactions) {
-    if (!isBetween(t.date, start, end)) continue;
+    // Un ajuste de conciliación corrige el saldo: no es ingreso, gasto ni movimiento del mes.
+    if (t.isAdjustment || !isBetween(t.date, start, end)) continue;
     if (t.type === 'transfer') {
       if (t.transferDirection)
         addToTotals(summary.balanceChange, t.currency, t.transferDirection === 'in' ? t.amount : -t.amount);

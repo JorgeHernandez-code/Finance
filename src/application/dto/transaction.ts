@@ -29,6 +29,7 @@ export const transferInputSchema = z
     notes: z.string().trim().max(1000).nullable().optional(),
     transactionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida'),
     idempotencyKey: z.string().uuid(),
+    feeAmount: z.coerce.number().min(0, 'La comisión no puede ser negativa').nullable().optional(),
   })
   .refine((v) => v.fromAccountId !== v.toAccountId, {
     message: 'Elige dos cuentas distintas',

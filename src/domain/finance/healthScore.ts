@@ -101,7 +101,8 @@ function asOf(snapshot: FinancialSnapshot, end: IsoDate) {
   const endTs = `${end}T23:59:59.999Z`;
   const createdBy = (createdAt: string) => createdAt <= endTs;
   return {
-    transactions: snapshot.transactions.filter((t) => createdBy(t.createdAt)),
+    // Los ajustes de conciliación corrigen saldos: no son registro ni flujo.
+    transactions: snapshot.transactions.filter((t) => !t.isAdjustment && createdBy(t.createdAt)),
     accounts: snapshot.accounts.filter((a) => createdBy(a.createdAt)),
     debts: snapshot.debts.filter((d) => createdBy(d.createdAt)),
     goals: snapshot.goals.filter((g) => createdBy(g.createdAt)),

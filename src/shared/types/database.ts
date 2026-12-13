@@ -23,6 +23,7 @@ export interface Database {
           locale: string;
           theme: 'dark' | 'light' | 'system';
           risk_tolerance: 'low' | 'medium' | 'high' | null;
+          debt_plan_order: DebtPlanGroupDb[] | null;
           created_at: string;
           updated_at: string;
         };
@@ -34,6 +35,7 @@ export interface Database {
           locale?: string;
           theme?: 'dark' | 'light' | 'system';
           risk_tolerance?: 'low' | 'medium' | 'high' | null;
+          debt_plan_order?: DebtPlanGroupDb[] | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -154,6 +156,8 @@ export interface Database {
           transfer_direction: 'out' | 'in' | null;
           idempotency_key: string | null;
           subscription_id: string | null;
+          is_adjustment: boolean;
+          income_source_id: string | null;
           deleted_at: string | null;
           created_at: string;
           updated_at: string;
@@ -176,6 +180,8 @@ export interface Database {
           transfer_direction?: 'out' | 'in' | null;
           idempotency_key?: string | null;
           subscription_id?: string | null;
+          is_adjustment?: boolean;
+          income_source_id?: string | null;
           deleted_at?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -266,6 +272,7 @@ export interface Database {
           legal_holder: string | null;
           responsibility: 'own' | 'shared' | 'third_party';
           next_installment_number: number | null;
+          plan_group: DebtPlanGroupDb | null;
           import_ref: string | null;
           created_at: string;
           updated_at: string;
@@ -296,6 +303,7 @@ export interface Database {
           legal_holder?: string | null;
           responsibility?: 'own' | 'shared' | 'third_party';
           next_installment_number?: number | null;
+          plan_group?: DebtPlanGroupDb | null;
           import_ref?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -580,6 +588,69 @@ export interface Database {
         };
         Update: Partial<Database['public']['Tables']['account_reconciliations']['Insert']>;
       };
+      income_sources: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          kind: IncomeKindDb;
+          account_id: string | null;
+          source_account_id: string | null;
+          currency: string;
+          amount: number | null;
+          schedule: IncomeScheduleDb;
+          pay_day: number | null;
+          expected_date: string | null;
+          gross_salary: number | null;
+          health_pct: number;
+          pension_pct: number;
+          transport_allowance: boolean;
+          transport_allowance_override: number | null;
+          employment_start: string | null;
+          contract_type: 'labor' | 'services' | 'unknown';
+          integral_salary: boolean;
+          fee_amount: number | null;
+          status: IncomeStatusDb;
+          amount_is_estimate: boolean;
+          received_transaction_id: string | null;
+          received_at: string | null;
+          notes: string | null;
+          import_ref: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          kind?: IncomeKindDb;
+          account_id?: string | null;
+          source_account_id?: string | null;
+          currency?: string;
+          amount?: number | null;
+          schedule?: IncomeScheduleDb;
+          pay_day?: number | null;
+          expected_date?: string | null;
+          gross_salary?: number | null;
+          health_pct?: number;
+          pension_pct?: number;
+          transport_allowance?: boolean;
+          transport_allowance_override?: number | null;
+          employment_start?: string | null;
+          contract_type?: 'labor' | 'services' | 'unknown';
+          integral_salary?: boolean;
+          fee_amount?: number | null;
+          status?: IncomeStatusDb;
+          amount_is_estimate?: boolean;
+          received_transaction_id?: string | null;
+          received_at?: string | null;
+          notes?: string | null;
+          import_ref?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['income_sources']['Insert']>;
+      };
       user_checkins: {
         Row: {
           id: string;
@@ -785,6 +856,26 @@ export interface Database {
       };
     };
     Functions: {
+      adjust_account_balance: {
+        Args: {
+          p_account_id: string;
+          p_actual_balance: number;
+          p_date: string;
+          p_notes?: string | null;
+        };
+        Returns: number;
+      };
+      record_income_receipt: {
+        Args: {
+          p_income_id: string;
+          p_amount: number;
+          p_date: string;
+          p_account_id?: string | null;
+          p_notes?: string | null;
+          p_idempotency_key?: string | null;
+        };
+        Returns: string;
+      };
       create_transfer: {
         Args: {
           p_from_account: string;
@@ -795,6 +886,7 @@ export interface Database {
           p_description: string;
           p_notes?: string | null;
           p_idempotency_key?: string | null;
+          p_fee_amount?: number | null;
         };
         Returns: string;
       };
@@ -817,6 +909,10 @@ export interface Database {
   };
 }
 
+export type DebtPlanGroupDb = 'overdue' | 'essential' | 'interest' | 'demanding' | 'family' | 'other';
+export type IncomeKindDb = 'salary' | 'remittance' | 'bonus' | 'other';
+export type IncomeScheduleDb = 'monthly' | 'semimonthly' | 'once';
+export type IncomeStatusDb = 'active' | 'pending_confirmation' | 'received' | 'paused' | 'cancelled';
 export type DebtStatusDb = 'active' | 'paid' | 'overdue' | 'negotiating' | 'agreement';
 export type DebtKindDb =
   | 'personal_loan'

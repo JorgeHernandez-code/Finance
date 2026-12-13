@@ -6,6 +6,8 @@ import { SupabaseTransactionRepository } from '@/infrastructure/supabase/reposit
 import { CreateTransaction } from '@/application/use-cases/transactions/CreateTransaction';
 import { UpdateTransaction } from '@/application/use-cases/transactions/UpdateTransaction';
 import { DeleteTransaction } from '@/application/use-cases/transactions/DeleteTransaction';
+import { SupabaseAccountRepository } from '@/infrastructure/supabase/repositories/SupabaseAccountRepository';
+import { CheckOutflow, type NegativeBalanceWarning } from '@/application/use-cases/accounts/BalanceUseCases';
 import { z } from 'zod';
 import {
   transferInputSchema,
@@ -17,6 +19,16 @@ import {
 export interface TransactionActionResult {
   error?: string;
   success?: boolean;
+  /**
+   * El movimiento dejaría la cuenta bajo cero: NO se guardó. El usuario debe
+   * confirmarlo explícitamente (confirmNegative) o corregir el saldo antes.
+   */
+  negativeWarning?: NegativeBalanceWarning;
+}
+
+/** Opciones comunes: confirmar a sabiendas que la cuenta quedará en negativo. */
+export interface OutflowOptions {
+  confirmNegative?: boolean;
 }
 
 async function requireUserId() {
@@ -35,10 +47,19 @@ async function requireUserId() {
  * desactualizados al volver a cualquiera de las dos pantallas.
  */
 export async function createTransactionAction(
-  input: CreateTransactionInput
+  input: CreateTransactionInput,
+  options: OutflowOptions = {}
 ): Promise<TransactionActionResult> {
   try {
     const { supabase, userId } = await requireUserId();
+    if (input.type === 'expense' && !options.confirmNegative) {
+      const warning = await new CheckOutflow(new SupabaseAccountRepository(supabase)).execute(
+        userId,
+        input.accountId,
+        Number(input.amount)
+      );
+      if (warning) return { negativeWarning: warning };
+    }
     const useCase = new CreateTransaction(new SupabaseTransactionRepository(supabase));
     await useCase.execute(userId, input);
   } catch (error) {
@@ -67,10 +88,21 @@ export async function updateTransactionAction(
 }
 
 /** Transferencia entre cuentas propias: dos movimientos enlazados, creados de forma atómica. */
-export async function createTransferAction(input: TransferInputDto): Promise<TransactionActionResult> {
+export async function createTransferAction(
+  input: TransferInputDto,
+  options: OutflowOptions = {}
+): Promise<TransactionActionResult> {
   try {
     const parsed = transferInputSchema.parse(input);
-    const { supabase } = await requireUserId();
+    const { supabase, userId } = await requireUserId();
+    if (!options.confirmNegative) {
+      const warning = await new CheckOutflow(new SupabaseAccountRepository(supabase)).execute(
+        userId,
+        parsed.fromAccountId,
+        parsed.amountOut + (parsed.feeAmount ?? 0)
+      );
+      if (warning) return { negativeWarning: warning };
+    }
     await new SupabaseTransactionRepository(supabase).createTransfer(parsed);
   } catch (error) {
     if (error instanceof z.ZodError) return { error: error.issues[0]?.message ?? 'Datos inválidos.' };

@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/shared/types/database';
 import { addMonthsIso, todayIso } from '@/shared/lib/dates';
 import type { FinancialSnapshot, SnapshotReconciliation } from '@/domain/finance/snapshot';
-import { mapDebt, mapGoal, mapRecurring, num, numOrNull } from '../mappers';
+import { mapDebt, mapGoal, mapIncomeSource, mapRecurring, num, numOrNull } from '../mappers';
 
 /**
  * Carga en paralelo los datos reales del usuario para los cálculos de
@@ -16,10 +16,14 @@ export class SupabaseFinancialSnapshotRepository {
     const since = addMonthsIso(today, -13);
     const c = this.client;
     const results = await Promise.all([
-      c.from('profiles').select('default_currency, risk_tolerance').eq('id', userId).maybeSingle(),
+      c
+        .from('profiles')
+        .select('default_currency, risk_tolerance, debt_plan_order')
+        .eq('id', userId)
+        .maybeSingle(),
       c
         .from('accounts')
-        .select('id, name, type, currency, country, created_at, is_archived')
+        .select('id, name, type, currency, country, notes, created_at, is_archived')
         .eq('user_id', userId)
         .eq('is_archived', false),
       c.from('v_account_balances').select('account_id, current_balance').eq('user_id', userId),
@@ -41,7 +45,7 @@ export class SupabaseFinancialSnapshotRepository {
       c
         .from('transactions')
         .select(
-          'id, type, transfer_direction, amount, currency, transaction_date, created_at, account_id, category_id, subscription_id, description, categories:category_id(name, color)'
+          'id, type, transfer_direction, is_adjustment, income_source_id, amount, currency, transaction_date, created_at, account_id, category_id, subscription_id, description, categories:category_id(name, color)'
         )
         .eq('user_id', userId)
         .is('deleted_at', null)
@@ -57,6 +61,7 @@ export class SupabaseFinancialSnapshotRepository {
         .select('source_type, source_key, points, description, earned_at')
         .eq('user_id', userId),
       c.from('categories').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+      c.from('income_sources').select('*').eq('user_id', userId),
     ]);
 
     const failed = results.find((r) => r.error);
@@ -85,6 +90,7 @@ export class SupabaseFinancialSnapshotRepository {
       lessons,
       xp,
       categories,
+      incomeSources,
     ] = results;
 
     const goalIds = (goals.data ?? []).map((g) => g.id);
@@ -135,6 +141,8 @@ export class SupabaseFinancialSnapshotRepository {
       id: string;
       type: 'income' | 'expense' | 'transfer';
       transfer_direction: 'in' | 'out' | null;
+      is_adjustment: boolean;
+      income_source_id: string | null;
       amount: number;
       currency: string;
       transaction_date: string;
@@ -150,12 +158,14 @@ export class SupabaseFinancialSnapshotRepository {
       today,
       defaultCurrency: profile.data?.default_currency ?? 'COP',
       riskTolerance: profile.data?.risk_tolerance ?? null,
+      debtPlanOrder: profile.data?.debt_plan_order ?? null,
       accounts: (accounts.data ?? []).map((a) => ({
         id: a.id,
         name: a.name,
         type: a.type,
         currency: a.currency,
         country: a.country ?? null,
+        notes: a.notes ?? null,
         currentBalance: balanceByAccount.get(a.id) ?? 0,
         createdAt: a.created_at,
         lastReconciledOn: lastRec.get(a.id)?.date ?? null,
@@ -182,6 +192,7 @@ export class SupabaseFinancialSnapshotRepository {
         createdAt: c.created_at,
       })),
       recurring: (subs.data ?? []).map(mapRecurring),
+      incomeSources: (incomeSources.data ?? []).map(mapIncomeSource),
       budgets: (budgets.data ?? []).map((b) => {
         const p = budgetProgressById.get(b.id);
         return {
@@ -201,6 +212,8 @@ export class SupabaseFinancialSnapshotRepository {
         id: t.id,
         type: t.type,
         transferDirection: t.transfer_direction,
+        isAdjustment: t.is_adjustment,
+        incomeSourceId: t.income_source_id,
         amount: num(t.amount),
         currency: t.currency,
         date: t.transaction_date,

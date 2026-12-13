@@ -84,7 +84,7 @@ export interface Streak {
  */
 export function computeStreak(snapshot: FinancialSnapshot): Streak {
   const activeWeeks = new Set<string>([
-    ...snapshot.transactions.map((t) => weekStart(t.createdAt.slice(0, 10))),
+    ...snapshot.transactions.filter((t) => !t.isAdjustment).map((t) => weekStart(t.createdAt.slice(0, 10))),
     ...snapshot.checkins
       .filter((c) => c.actionKey === 'weekly_review')
       .map((c) => weekStart(c.completedAt.slice(0, 10))),
@@ -167,7 +167,9 @@ const CHALLENGES: ChallengeDef[] = [
     evaluate: (ctx) => {
       const target = ctx.level >= 3 ? 5 : 3;
       const days = new Set(
-        ctx.snapshot.transactions.filter((t) => inWeek(ctx, t.createdAt)).map((t) => t.createdAt.slice(0, 10))
+        ctx.snapshot.transactions
+          .filter((t) => !t.isAdjustment && inWeek(ctx, t.createdAt))
+          .map((t) => t.createdAt.slice(0, 10))
       ).size;
       return { completed: days >= target, progressLabel: `${Math.min(days, target)}/${target} días` };
     },

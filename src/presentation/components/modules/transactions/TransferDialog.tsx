@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowRight } from 'lucide-react';
 import { createTransferAction } from '@/app/(dashboard)/transactions/actions';
+import { withNegativeGuard } from '@/presentation/lib/negativeBalance';
 import { todayIso } from '@/shared/lib/dates';
 import {
   Dialog,
@@ -21,6 +22,14 @@ interface TransferDialogProps {
   onOpenChange: (open: boolean) => void;
   accounts: { id: string; name: string; currency: string }[];
   onSaved?: () => void;
+  /** Valores iniciales (p. ej. la remesa mensual desde Ingresos). */
+  preset?: {
+    fromAccountId?: string | null;
+    toAccountId?: string | null;
+    amountOut?: number | null;
+    feeAmount?: number | null;
+    description?: string;
+  };
 }
 
 /**
@@ -28,26 +37,28 @@ interface TransferDialogProps {
  * ninguna operación bancaria: solo deja constancia de un movimiento que el
  * usuario ya hizo. No cuenta como ingreso ni gasto.
  */
-export function TransferDialog({ open, onOpenChange, accounts, onSaved }: TransferDialogProps) {
+export function TransferDialog({ open, onOpenChange, accounts, onSaved, preset }: TransferDialogProps) {
   const [from, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
   const [amountOut, setAmountOut] = useState('');
   const [amountIn, setAmountIn] = useState('');
   const [date, setDate] = useState(todayIso());
   const [description, setDescription] = useState('Transferencia entre cuentas');
+  const [fee, setFee] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setFrom(null);
-    setTo(null);
-    setAmountOut('');
+    setFrom(preset?.fromAccountId ?? null);
+    setTo(preset?.toAccountId ?? null);
+    setAmountOut(preset?.amountOut ? String(preset.amountOut) : '');
     setAmountIn('');
+    setFee(preset?.feeAmount ? String(preset.feeAmount) : '');
     setDate(todayIso());
-    setDescription('Transferencia entre cuentas');
+    setDescription(preset?.description ?? 'Transferencia entre cuentas');
     setIdempotencyKey(crypto.randomUUID());
-  }, [open]);
+  }, [open, preset]);
 
   const fromAccount = accounts.find((a) => a.id === from);
   const toAccount = accounts.find((a) => a.id === to);
@@ -60,16 +71,26 @@ export function TransferDialog({ open, onOpenChange, accounts, onSaved }: Transf
       return;
     }
     setSubmitting(true);
-    const result = await createTransferAction({
-      fromAccountId: from,
-      toAccountId: to,
-      amountOut: Number(amountOut),
-      amountIn: crossCurrency ? Number(amountIn) : Number(amountOut),
-      description,
-      transactionDate: date,
-      idempotencyKey,
-    });
+    const result = await withNegativeGuard((confirmNegative) =>
+      createTransferAction(
+        {
+          fromAccountId: from,
+          toAccountId: to,
+          amountOut: Number(amountOut),
+          amountIn: crossCurrency ? Number(amountIn) : Number(amountOut),
+          description,
+          transactionDate: date,
+          idempotencyKey,
+          feeAmount: fee === '' ? null : Number(fee),
+        },
+        { confirmNegative }
+      )
+    );
     setSubmitting(false);
+    if (!result) {
+      toast.info('No se registró: la cuenta de origen quedaría en negativo.');
+      return;
+    }
     if (result.error) {
       toast.error(result.error);
       return;
@@ -141,6 +162,21 @@ export function TransferDialog({ open, onOpenChange, accounts, onSaved }: Transf
               </Field>
             )}
           </div>
+          <Field
+            label={`Comisión (opcional${fromAccount ? `, ${fromAccount.currency}` : ''})`}
+            htmlFor="transfer-fee"
+            hint="Se registra como gasto aparte en la cuenta de origen."
+          >
+            <Input
+              id="transfer-fee"
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
+              value={fee}
+              onChange={(e) => setFee(e.target.value)}
+            />
+          </Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Descripción" htmlFor="transfer-desc">
               <Input

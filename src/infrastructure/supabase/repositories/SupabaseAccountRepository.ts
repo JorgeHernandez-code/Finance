@@ -1,6 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/shared/types/database';
-import type { IAccountRepository, AccountInput } from '@/domain/repositories/IAccountRepository';
+import type {
+  IAccountRepository,
+  AccountInput,
+  AccountBalance,
+  BalanceAdjustmentInput,
+} from '@/domain/repositories/IAccountRepository';
+import { friendlyDbError } from '../mappers';
 import type { Account } from '@/domain/entities/Account';
 
 export class SupabaseAccountRepository implements IAccountRepository {
@@ -121,6 +127,34 @@ export class SupabaseAccountRepository implements IAccountRepository {
       isArchived: data.is_archived,
       createdAt: data.created_at,
     };
+  }
+
+  async getBalance(userId: string, id: string): Promise<AccountBalance | null> {
+    const { data, error } = await this.client
+      .from('v_account_balances')
+      .select('name, currency, current_balance')
+      .eq('account_id', id)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) {
+      console.error('[SupabaseAccountRepository.getBalance]', error.code);
+      throw new Error('No se pudo leer el saldo de la cuenta.');
+    }
+    return data ? { name: data.name, currency: data.currency, balance: Number(data.current_balance) } : null;
+  }
+
+  async adjustBalance(input: BalanceAdjustmentInput): Promise<number> {
+    const { data, error } = await this.client.rpc('adjust_account_balance', {
+      p_account_id: input.accountId,
+      p_actual_balance: input.actualBalance,
+      p_date: input.date,
+      p_notes: input.notes,
+    });
+    if (error) {
+      console.error('[SupabaseAccountRepository.adjustBalance]', error.code);
+      throw new Error(friendlyDbError(error.message, 'No se pudo ajustar el saldo.'));
+    }
+    return Number(data);
   }
 
   async setArchived(userId: string, id: string, archived: boolean): Promise<void> {

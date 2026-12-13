@@ -24,6 +24,7 @@ import { ConsolidatedNote, MoneyByCurrency } from '../shared/Money';
 import { CheckinButton } from '../plan/CheckinButton';
 import { HealthScoreRing, CONFIDENCE_LABEL } from '../progress/HealthScoreBadge';
 import { QuickActions } from './QuickActions';
+import { MoneyVsDebts } from '../shared/MoneyVsDebts';
 
 const dateLabel = (iso: string) => format(parseISO(iso), 'd MMM', { locale: es });
 
@@ -114,6 +115,16 @@ export function DashboardView({ data }: { data: FinanceOverview }) {
             </SectionTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
+            {availability.byCurrency.length > 0 && (
+              <MoneyVsDebts
+                realAvailable={Object.fromEntries(
+                  availability.byCurrency.map((c) => [c.currency, c.realAvailable])
+                )}
+                owed={debts.iOwe.byCurrency}
+                unknownDebts={debts.iOwe.unknownBalanceCount}
+                negativeAccounts={availability.negativeAccounts}
+              />
+            )}
             {availability.byCurrency.length === 0 ? (
               <p className="text-sm text-muted-foreground">Sin cuentas registradas.</p>
             ) : (
@@ -121,9 +132,18 @@ export function DashboardView({ data }: { data: FinanceOverview }) {
                 {availability.byCurrency.map((c) => (
                   <div key={c.currency} className="rounded-md border border-border p-3">
                     <p className="text-xs text-muted-foreground">{c.currency}</p>
-                    <p className="tabular text-2xl font-semibold">{formatMoney(c.total, c.currency)}</p>
+                    <p className="tabular text-2xl font-semibold">
+                      {formatMoney(c.realAvailable, c.currency)}
+                    </p>
                     <div className="mt-2 flex flex-col text-xs">
-                      <Row label="Confirmado (conciliado)">{formatMoney(c.confirmed, c.currency)}</Row>
+                      <Row label="Confirmado (conciliado)">
+                        {formatMoney(Math.max(c.confirmed, 0), c.currency)}
+                      </Row>
+                      {c.negativeTotal < 0 && (
+                        <Row label="Cuentas en negativo (excluidas)">
+                          <span className="text-danger">{formatMoney(c.negativeTotal, c.currency)}</span>
+                        </Row>
+                      )}
                       {c.pendingConfirmation !== 0 && (
                         <Row label="Pendiente de confirmar">
                           <span className="text-warning">

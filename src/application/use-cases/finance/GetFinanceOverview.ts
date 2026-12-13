@@ -98,15 +98,18 @@ export function buildFinanceOverview(snapshot: FinancialSnapshot, health: Health
   const debtName = new Map(snapshot.debts.map((d) => [d.id, d]));
   const goalName = new Map(snapshot.goals.map((g) => [g.id, g]));
   const activity: ActivityItem[] = [
-    ...snapshot.transactions.slice(0, 40).map((t) => ({
-      key: `t-${t.id}`,
-      date: t.date,
-      createdAt: t.createdAt,
-      kind: t.type === 'transfer' ? ('transfer' as const) : t.type,
-      title: t.description,
-      amount: t.type === 'transfer' && t.transferDirection === 'out' ? -t.amount : t.amount,
-      currency: t.currency,
-    })),
+    ...snapshot.transactions
+      .filter((t) => !t.isAdjustment)
+      .slice(0, 40)
+      .map((t) => ({
+        key: `t-${t.id}`,
+        date: t.date,
+        createdAt: t.createdAt,
+        kind: t.type === 'transfer' ? ('transfer' as const) : t.type,
+        title: t.description,
+        amount: t.type === 'transfer' && t.transferDirection === 'out' ? -t.amount : t.amount,
+        currency: t.currency,
+      })),
     ...snapshot.debtPayments
       .filter((p) => !p.transactionId)
       .map((p) => ({

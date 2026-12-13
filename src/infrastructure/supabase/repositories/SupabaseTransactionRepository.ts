@@ -189,6 +189,7 @@ export class SupabaseTransactionRepository implements ITransactionRepository {
       p_description: input.description,
       p_notes: input.notes ?? null,
       p_idempotency_key: input.idempotencyKey,
+      p_fee_amount: input.feeAmount ?? null,
     });
     if (error) {
       console.error('[SupabaseTransactionRepository.createTransfer]', error.code);

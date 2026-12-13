@@ -17,6 +17,7 @@ import {
   Landmark,
   GraduationCap,
   Trophy,
+  Banknote,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -35,6 +36,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, phase: 6 },
   { label: 'Mi plan', href: '/plan', icon: Compass, phase: 23 },
+  { label: 'Ingresos', href: '/income', icon: Banknote, phase: 24 },
   { label: 'Transacciones', href: '/transactions', icon: ArrowLeftRight, phase: 7 },
   { label: 'Cuentas', href: '/accounts', icon: Wallet, phase: 9 },
   { label: 'Deudas', href: '/debts', icon: HandCoins, phase: 11 },

@@ -7,6 +7,7 @@ import { ArrowDownCircle, ArrowUpCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { transactionInputSchema, type TransactionInputDto } from '@/application/dto/transaction';
 import { createTransactionAction, updateTransactionAction } from '@/app/(dashboard)/transactions/actions';
+import { withNegativeGuard } from '@/presentation/lib/negativeBalance';
 import type { Transaction } from '@/domain/entities/Transaction';
 import type { TransactionFormOptions } from '@/application/use-cases/transactions/GetTransactionFormOptions';
 import { Sheet, SheetContent } from '@/presentation/components/ui/sheet';
@@ -96,8 +97,12 @@ export function TransactionFormSheet({
     const payload = { ...values, clientId: values.clientId === NO_CLIENT ? null : values.clientId };
     const result = editing
       ? await updateTransactionAction({ ...payload, id: editing.id })
-      : await createTransactionAction(payload);
+      : await withNegativeGuard((confirmNegative) => createTransactionAction(payload, { confirmNegative }));
 
+    if (!result) {
+      toast.info('No se registró. Revisa el saldo de la cuenta.');
+      return;
+    }
     if (result.error) {
       toast.error(result.error);
       return;

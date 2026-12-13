@@ -149,3 +149,23 @@ Garantías verificadas en `__tests__/db/finance2-migrations.test.ts` (aplicando 
 Es aditiva (solo quita `NOT NULL`, amplía `CHECK` y agrega columnas). **Orden:** aplicar 0016 → desplegar el código → recién entonces cargar datos que usen valores vacíos (el código anterior no los sabe mostrar).
 
 Las importaciones de datos personales **no se versionan**: viven en `/private/` (en `.gitignore`), porque el repositorio es público.
+
+---
+
+## 6. Migración 0017: ingresos esperados, ajustes de conciliación y plan de pago
+
+`0017_income_adjustments_debt_plan.sql` (aditiva, compatible con el código desplegado):
+
+| Qué | Cómo funciona |
+|---|---|
+| **Ajuste de conciliación** (`transactions.is_adjustment`, RPC `adjust_account_balance`) | Lleva el saldo de una cuenta al valor real con una pierna de transferencia sin par. Corrige `v_account_balances`, pero **no** es ingreso ni gasto: queda fuera de resúmenes, reportes, dashboard, racha e índice. No borra movimientos. Registra la conciliación. |
+| **Ingresos esperados** (`income_sources`, RPC `record_income_receipt`) | Sueldo (bruto, salud, pensión, auxilio de transporte por año, fecha de ingreso, tipo de contrato), ingresos mensuales, remesas entre cuentas propias (con comisión estimada) y pagos únicos "pendientes de confirmar" (prima). Son proyección: el dinero entra a la cuenta solo cuando el usuario confirma el valor real. |
+| **Transferencias con comisión** (`create_transfer(..., p_fee_amount)`) | La comisión se registra como gasto aparte en la cuenta de origen, en la misma transacción. La firma anterior se reemplaza (las llamadas sin comisión siguen funcionando). |
+| **Plan de pago** (`debts.plan_group`, `profiles.debt_plan_order`) | Grupo de cada deuda en el plan (vencida, esencial, con interés, tercero que exige pago, familiar, otra) y orden de prioridad elegido por el usuario. |
+
+Reglas nuevas en el código:
+- **Sin negativos en silencio**: registrar un gasto, una transferencia o un pago de deuda que deje una cuenta bajo cero pide confirmación explícita.
+- **Dinero disponible real vs. lo que debo**: el disponible suma solo saldos ≥ 0; las cuentas en negativo se listan aparte para conciliarlas. Las deudas se muestran al lado y nunca se netean contra el dinero.
+- Nómina colombiana en `src/domain/finance/payroll.ts` (base comercial de 30 días, descuentos sobre el devengado, auxilio que no es base de descuentos, prima = (salario + auxilio) × días / 360). Los valores legales por año están en `payrollParameters.ts`.
+
+**Orden:** aplicar 0017 en Supabase → desplegar el código.

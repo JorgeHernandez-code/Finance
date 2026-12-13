@@ -9,6 +9,7 @@ import { isAccountConfirmed } from './availability';
 import { agreedDate, isBalanceConfirmed, isOpenDebt } from './debts';
 import { goalMetrics } from './savings';
 import { isMonthCloseWindow } from './plan';
+import { incomeReminders } from './income';
 import type { FinancialSnapshot } from './snapshot';
 
 export interface NextAction {
@@ -23,6 +24,18 @@ export interface NextAction {
 export function nextActions(s: FinancialSnapshot, limit = 5): NextAction[] {
   const today = s.today;
   const actions: NextAction[] = [];
+
+  // Una cuenta es dinero real: un saldo negativo indica un registro incompleto.
+  for (const a of s.accounts.filter((x) => x.currentBalance < 0)) {
+    actions.push({
+      key: `negative-${a.id}`,
+      title: `Corregir el saldo de ${a.name}`,
+      reason:
+        'Está en negativo. Concíliala con el saldo real (ajuste de conciliación) o registra el ingreso que falta.',
+      href: '/accounts',
+      rank: 0,
+    });
+  }
 
   for (const d of s.debts.filter((x) => x.direction === 'i_owe' && isOpenDebt(x))) {
     const date = agreedDate(d);
@@ -61,7 +74,10 @@ export function nextActions(s: FinancialSnapshot, limit = 5): NextAction[] {
   }
 
   const thisWeek = weekStart(today);
-  if (s.accounts.length > 0 && !s.transactions.some((t) => t.createdAt.slice(0, 10) >= thisWeek)) {
+  if (
+    s.accounts.length > 0 &&
+    !s.transactions.some((t) => !t.isAdjustment && t.createdAt.slice(0, 10) >= thisWeek)
+  ) {
     actions.push({
       key: 'log-week',
       title: 'Registrar los gastos de la semana',
@@ -145,7 +161,17 @@ export interface Reminder {
   key: string;
   date: IsoDate | null;
   title: string;
-  kind: 'debt' | 'subscription' | 'goal' | 'weekly_review' | 'monthly_close' | 'lesson' | 'reconciliation';
+  kind:
+    | 'debt'
+    | 'subscription'
+    | 'goal'
+    | 'weekly_review'
+    | 'monthly_close'
+    | 'lesson'
+    | 'reconciliation'
+    | 'income';
+  /** Explicación corta (opcional). */
+  detail?: string;
   href: Route;
 }
 
@@ -190,6 +216,15 @@ export function upcomingReminders(
         href: '/savings',
       });
   }
+  for (const r of incomeReminders(s, days))
+    reminders.push({
+      key: r.key,
+      date: r.date,
+      title: r.title,
+      detail: r.detail,
+      kind: 'income',
+      href: r.href,
+    });
   if (
     !s.checkins.some((c) => c.actionKey === 'weekly_review' && c.completedAt.slice(0, 10) >= weekStart(today))
   ) {

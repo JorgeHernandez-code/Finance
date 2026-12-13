@@ -22,6 +22,9 @@ export type DebtKind =
   | 'state_loan'
   | 'other';
 
+/** Grupo del plan de pago (ver debtPlan.ts). */
+export type DebtPlanGroup = 'overdue' | 'essential' | 'interest' | 'demanding' | 'family' | 'other';
+
 export type DebtStatusValue = 'active' | 'paid' | 'overdue' | 'negotiating' | 'agreement';
 export type GoalStatusValue = 'active' | 'completed' | 'archived' | 'paused' | 'cancelled';
 export type BillingCycle = 'weekly' | 'biweekly' | 'monthly' | 'bimonthly' | 'quarterly' | 'yearly';
@@ -49,6 +52,8 @@ export interface SnapshotAccount {
   createdAt: string;
   lastReconciledOn: IsoDate | null;
   lastReconciliationDifference: number | null;
+  /** Notas de la cuenta (no afectan el saldo). */
+  notes?: string | null;
 }
 
 export interface SnapshotReconciliation {
@@ -93,6 +98,8 @@ export interface SnapshotDebt {
   lastPaymentDate: IsoDate | null;
   notes: string | null;
   createdAt: string;
+  /** Grupo del plan elegido por el usuario. null/undefined = se deduce de los datos. */
+  planGroup?: DebtPlanGroup | null;
 }
 
 export interface SnapshotDebtPayment {
@@ -177,6 +184,50 @@ export interface SnapshotTransaction {
   categoryColor: string | null;
   subscriptionId: string | null;
   description: string;
+  /** Ajuste de conciliación: corrige el saldo, no es ingreso, gasto ni actividad. */
+  isAdjustment?: boolean;
+  incomeSourceId?: string | null;
+}
+
+export type IncomeKind = 'salary' | 'remittance' | 'bonus' | 'other';
+export type IncomeSchedule = 'monthly' | 'semimonthly' | 'once';
+export type IncomeStatus = 'active' | 'pending_confirmation' | 'received' | 'paused' | 'cancelled';
+
+/**
+ * Ingreso esperado (no es dinero recibido): sueldo con descuentos de ley,
+ * ingreso mensual, remesa entre cuentas propias o pago único (prima).
+ */
+export interface SnapshotIncomeSource {
+  id: string;
+  name: string;
+  kind: IncomeKind;
+  /** Cuenta donde entra el dinero. */
+  accountId: string | null;
+  /** Solo remesas: cuenta propia de origen. */
+  sourceAccountId: string | null;
+  /** Moneda de `amount` (remesas: moneda de origen). */
+  currency: string;
+  /** Neto esperado / monto enviado. null = por confirmar. */
+  amount: number | null;
+  schedule: IncomeSchedule;
+  /** monthly: día de pago; semimonthly: día del segundo pago (el primero es el 15). */
+  payDay: number | null;
+  /** once: fecha esperada o límite. */
+  expectedDate: IsoDate | null;
+  grossSalary: number | null;
+  healthPct: number;
+  pensionPct: number;
+  transportAllowance: boolean;
+  transportAllowanceOverride: number | null;
+  employmentStart: IsoDate | null;
+  contractType: 'labor' | 'services' | 'unknown';
+  integralSalary: boolean;
+  /** Solo remesas: comisión estimada en la moneda de origen. */
+  feeAmount: number | null;
+  status: IncomeStatus;
+  amountIsEstimate: boolean;
+  receivedAt: IsoDate | null;
+  notes: string | null;
 }
 
 export interface SnapshotRate {
@@ -219,6 +270,8 @@ export interface FinancialSnapshot {
   today: IsoDate;
   defaultCurrency: string;
   riskTolerance: 'low' | 'medium' | 'high' | null;
+  /** Orden de grupos del plan de pago elegido por el usuario (null = por defecto). */
+  debtPlanOrder?: DebtPlanGroup[] | null;
   accounts: SnapshotAccount[];
   reconciliations: SnapshotReconciliation[];
   debts: SnapshotDebt[];
@@ -226,6 +279,8 @@ export interface FinancialSnapshot {
   goals: SnapshotGoal[];
   contributions: SnapshotContribution[];
   recurring: SnapshotRecurring[];
+  /** Ingresos esperados (proyección; lo recibido está en transactions). */
+  incomeSources?: SnapshotIncomeSource[];
   budgets: SnapshotBudget[];
   /** Movimientos no eliminados de los últimos ~13 meses. */
   transactions: SnapshotTransaction[];
@@ -249,6 +304,7 @@ export function emptySnapshot(today: IsoDate, defaultCurrency = 'COP'): Financia
     goals: [],
     contributions: [],
     recurring: [],
+    incomeSources: [],
     budgets: [],
     transactions: [],
     rates: [],

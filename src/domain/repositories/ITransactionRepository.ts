@@ -40,6 +40,8 @@ export interface TransferInput {
   notes?: string | null;
   transactionDate: string;
   idempotencyKey: string;
+  /** Comisión cobrada en la cuenta de origen: se registra como gasto aparte. */
+  feeAmount?: number | null;
 }
 
 export interface ITransactionRepository {

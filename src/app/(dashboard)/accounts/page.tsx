@@ -4,6 +4,9 @@ import { SupabaseAccountRepository } from '@/infrastructure/supabase/repositorie
 import { ListAccounts } from '@/application/use-cases/accounts/ListAccounts';
 import { AccountsView } from '@/presentation/components/modules/accounts/AccountsView';
 import { num } from '@/infrastructure/supabase/mappers';
+import { computeAvailability } from '@/domain/finance/availability';
+import { summarizeDebts } from '@/domain/finance/debts';
+import { SupabaseFinancialSnapshotRepository } from '@/infrastructure/supabase/repositories/SupabaseFinancialSnapshotRepository';
 
 export const metadata = { title: 'Cuentas' };
 
@@ -15,7 +18,7 @@ export default async function AccountsPage() {
 
   if (!user) redirect('/login');
 
-  const [accounts, recs] = await Promise.all([
+  const [accounts, recs, snapshot] = await Promise.all([
     new ListAccounts(new SupabaseAccountRepository(supabase)).execute(user.id),
     supabase
       .from('account_reconciliations')
@@ -23,7 +26,21 @@ export default async function AccountsPage() {
       .eq('user_id', user.id)
       .order('reconciled_on', { ascending: false })
       .order('created_at', { ascending: false }),
+    new SupabaseFinancialSnapshotRepository(supabase).load(user.id),
   ]);
+  const availability = computeAvailability(snapshot);
+  const debts = summarizeDebts(snapshot);
+  const summary = {
+    realAvailable: Object.fromEntries(availability.byCurrency.map((c) => [c.currency, c.realAvailable])),
+    owed: debts.iOwe.byCurrency,
+    unknownDebts: debts.iOwe.unknownBalanceCount,
+    negativeAccounts: availability.negativeAccounts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      currency: a.currency,
+      currentBalance: a.currentBalance,
+    })),
+  };
 
   const reconciliations: Record<string, { date: string; difference: number }> = {};
   for (const r of recs.data ?? []) {
@@ -33,5 +50,12 @@ export default async function AccountsPage() {
     };
   }
 
-  return <AccountsView userId={user.id} initialData={accounts} reconciliations={reconciliations} />;
+  return (
+    <AccountsView
+      userId={user.id}
+      initialData={accounts}
+      reconciliations={reconciliations}
+      summary={summary}
+    />
+  );
 }

@@ -1,11 +1,17 @@
 import type { Database } from '@/shared/types/database';
-import type { SnapshotDebt, SnapshotGoal, SnapshotRecurring } from '@/domain/finance/snapshot';
+import type {
+  SnapshotDebt,
+  SnapshotGoal,
+  SnapshotIncomeSource,
+  SnapshotRecurring,
+} from '@/domain/finance/snapshot';
 
 type DebtRow = Database['public']['Tables']['debts']['Row'];
 type DebtBalanceRow = Database['public']['Views']['v_debt_balance']['Row'];
 type GoalRow = Database['public']['Tables']['savings_goals']['Row'];
 type GoalProgressRow = Database['public']['Views']['v_savings_progress']['Row'];
 type SubscriptionRow = Database['public']['Tables']['subscriptions']['Row'];
+type IncomeSourceRow = Database['public']['Tables']['income_sources']['Row'];
 
 /**
  * PostgREST entrega `numeric` como number (o string en algunos drivers);
@@ -52,6 +58,35 @@ export function mapDebt(row: DebtRow, balance?: Partial<DebtBalanceRow>): Snapsh
     lastPaymentDate: balance?.last_payment_date ?? null,
     notes: row.notes,
     createdAt: row.created_at,
+    planGroup: row.plan_group ?? null,
+  };
+}
+
+export function mapIncomeSource(row: IncomeSourceRow): SnapshotIncomeSource {
+  return {
+    id: row.id,
+    name: row.name,
+    kind: row.kind,
+    accountId: row.account_id,
+    sourceAccountId: row.source_account_id,
+    currency: row.currency,
+    amount: numOrNull(row.amount),
+    schedule: row.schedule,
+    payDay: row.pay_day,
+    expectedDate: row.expected_date,
+    grossSalary: numOrNull(row.gross_salary),
+    healthPct: num(row.health_pct),
+    pensionPct: num(row.pension_pct),
+    transportAllowance: row.transport_allowance,
+    transportAllowanceOverride: numOrNull(row.transport_allowance_override),
+    employmentStart: row.employment_start,
+    contractType: row.contract_type,
+    integralSalary: row.integral_salary,
+    feeAmount: numOrNull(row.fee_amount),
+    status: row.status,
+    amountIsEstimate: row.amount_is_estimate,
+    receivedAt: row.received_at,
+    notes: row.notes,
   };
 }
 
@@ -103,6 +138,12 @@ export function friendlyDbError(message: string, fallback: string): string {
     'deben ser distintas',
     'deben coincidir',
     'mayores a 0',
+    'mayor a 0',
+    'Ingreso no encontrado',
+    'ya está cerrado',
+    'Indica la cuenta',
+    'Indica el saldo real',
+    'se registra como transferencia',
   ];
   if (known.some((k) => message.includes(k))) return message;
   return fallback;

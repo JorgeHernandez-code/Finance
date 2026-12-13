@@ -9,6 +9,8 @@ import { UpdateDebt } from '@/application/use-cases/debts/UpdateDebt';
 import { DeleteDebt } from '@/application/use-cases/debts/DeleteDebt';
 import { AddDebtPayment } from '@/application/use-cases/debts/AddDebtPayment';
 import { ConfirmDebtBalance } from '@/application/use-cases/debts/ConfirmDebtBalance';
+import { SupabaseAccountRepository } from '@/infrastructure/supabase/repositories/SupabaseAccountRepository';
+import { CheckOutflow, type NegativeBalanceWarning } from '@/application/use-cases/accounts/BalanceUseCases';
 import type {
   DebtInputDto,
   UpdateDebtInput,
@@ -20,6 +22,8 @@ import type { DebtPayment } from '@/domain/entities/Debt';
 export interface DebtActionResult {
   error?: string;
   success?: boolean;
+  /** El pago dejaría la cuenta en negativo: no se guardó hasta que el usuario lo confirme. */
+  negativeWarning?: NegativeBalanceWarning;
 }
 
 async function requireUserId() {
@@ -77,9 +81,20 @@ export async function deleteDebtAction(id: string): Promise<DebtActionResult> {
   return { success: true };
 }
 
-export async function addDebtPaymentAction(input: DebtPaymentInputDto): Promise<DebtActionResult> {
+export async function addDebtPaymentAction(
+  input: DebtPaymentInputDto,
+  options: { confirmNegative?: boolean } = {}
+): Promise<DebtActionResult> {
   try {
     const { supabase, userId } = await requireUserId();
+    if (input.accountId && !options.confirmNegative) {
+      const warning = await new CheckOutflow(new SupabaseAccountRepository(supabase)).execute(
+        userId,
+        input.accountId,
+        Number(input.amount)
+      );
+      if (warning) return { negativeWarning: warning };
+    }
     await new AddDebtPayment(new SupabaseDebtRepository(supabase)).execute(userId, input);
   } catch (error) {
     return { error: errorMessage(error, 'No se pudo registrar el pago.') };
