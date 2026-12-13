@@ -74,6 +74,10 @@ export const debtInputSchema = z.object({
   status: z.enum(['active', 'paid', 'overdue', 'negotiating', 'agreement']),
   priority: z.enum(['high', 'medium', 'low']).nullable().optional(),
   negotiable: z.enum(['yes', 'no', 'unknown']),
+  planGroup: z
+    .enum(['overdue', 'essential', 'interest', 'demanding', 'family', 'other'])
+    .nullable()
+    .optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
 });
 export type DebtInputDto = z.input<typeof debtInputSchema>;

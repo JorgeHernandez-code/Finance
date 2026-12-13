@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/shared/types/database';
 import type { IProfileRepository, ProfileInput } from '@/domain/repositories/IProfileRepository';
+import type { DebtPlanGroup } from '@/domain/finance/snapshot';
 import type { Profile, ProfileTheme } from '@/domain/entities/Profile';
 
 interface RawProfileRow {
@@ -50,6 +51,14 @@ export class SupabaseProfileRepository implements IProfileRepository {
     }
 
     return mapRow(data, email);
+  }
+
+  async setDebtPlanOrder(userId: string, order: DebtPlanGroup[]): Promise<void> {
+    const { error } = await this.client.from('profiles').update({ debt_plan_order: order }).eq('id', userId);
+    if (error) {
+      console.error('[SupabaseProfileRepository.setDebtPlanOrder]', error.code);
+      throw new Error('No se pudo guardar el orden del plan.');
+    }
   }
 
   async updateProfile(userId: string, input: ProfileInput): Promise<Profile> {

@@ -31,6 +31,7 @@ function toRow(input: DebtInput) {
     status: input.status,
     priority: input.priority ?? null,
     negotiable: input.negotiable,
+    plan_group: input.planGroup ?? null,
     notes: input.notes ?? null,
   };
 }

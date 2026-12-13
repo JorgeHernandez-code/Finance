@@ -1,4 +1,5 @@
 import { buildPlan } from '@/domain/finance/plan';
+import { buildDebtPayoffPlan } from '@/domain/finance/debtPlan';
 import { monthlyCommitments } from '@/domain/finance/cashflow';
 import { isMonthCloseWindow } from '@/domain/finance/plan';
 import { monthStart, weekStart } from '@/shared/lib/dates';
@@ -7,13 +8,17 @@ import { loadFinance } from '../_lib/loadFinance';
 
 export const metadata = { title: 'Mi plan' };
 
-export default async function PlanPage() {
+export default async function PlanPage({ searchParams }: { searchParams: Promise<{ share?: string }> }) {
   const { snapshot } = await loadFinance();
+  const shareParam = Number((await searchParams).share);
+  const share =
+    Number.isFinite(shareParam) && shareParam >= 0 && shareParam <= 100 ? shareParam / 100 : undefined;
   const done = (key: string, since: string) =>
     snapshot.checkins.some((c) => c.actionKey === key && c.completedAt.slice(0, 10) >= since);
   return (
     <PlanView
       plan={buildPlan(snapshot)}
+      payoff={buildDebtPayoffPlan(snapshot, { share })}
       commitments={monthlyCommitments(snapshot)}
       defaultCurrency={snapshot.defaultCurrency}
       checkins={{

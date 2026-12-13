@@ -1,5 +1,8 @@
 'use client';
 
+import type { DebtPlanGroup } from '@/domain/finance/snapshot';
+import { PLAN_GROUP_LABEL } from '@/domain/finance/debtPlan';
+
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ChevronDown } from 'lucide-react';
@@ -52,6 +55,7 @@ interface FormState {
   status: DebtStatus;
   priority: 'high' | 'medium' | 'low' | null;
   negotiable: 'yes' | 'no' | 'unknown';
+  planGroup: DebtPlanGroup | null;
   notes: string;
   amountIsEstimate: boolean;
   responsibility: 'own' | 'shared' | 'third_party';
@@ -80,6 +84,7 @@ function toFormState(editing: Debt | null, defaultCurrency: string): FormState {
       status: 'active',
       priority: null,
       negotiable: 'unknown',
+      planGroup: null,
       notes: '',
       amountIsEstimate: false,
       responsibility: 'own',
@@ -104,6 +109,7 @@ function toFormState(editing: Debt | null, defaultCurrency: string): FormState {
     status: editing.status,
     priority: editing.priority,
     negotiable: editing.negotiable,
+    planGroup: editing.planGroup ?? null,
     notes: editing.notes ?? '',
     amountIsEstimate: editing.amountIsEstimate,
     responsibility: editing.responsibility,
@@ -162,6 +168,7 @@ export function DebtFormDialog({
       status: form.status,
       priority: form.priority,
       negotiable: form.negotiable,
+      planGroup: form.planGroup,
       notes: form.notes || null,
     };
     const result = editing
@@ -405,6 +412,15 @@ export function DebtFormDialog({
                   ]}
                 />
               </div>
+
+              <SelectField
+                label="Grupo en el plan de pago"
+                value={form.planGroup}
+                onChange={(v) => set('planGroup', (v as DebtPlanGroup | null) ?? null)}
+                emptyLabel="Automático (según los datos)"
+                hint="Define en qué orden se paga en Mi plan."
+                options={Object.entries(PLAN_GROUP_LABEL).map(([value, label]) => ({ value, label }))}
+              />
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <SelectField

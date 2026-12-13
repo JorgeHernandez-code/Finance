@@ -1,3 +1,4 @@
+import type { DebtPlanGroup } from '@/domain/finance/snapshot';
 import type { Debt, DebtDirection, DebtKind, DebtPayment, DebtStatus } from '@/domain/entities/Debt';
 
 export interface DebtInput {
@@ -21,6 +22,8 @@ export interface DebtInput {
   status: DebtStatus;
   priority?: 'high' | 'medium' | 'low' | null;
   negotiable: 'yes' | 'no' | 'unknown';
+  /** Grupo en el plan de pago (null = se deduce de los datos). */
+  planGroup?: DebtPlanGroup | null;
   notes?: string | null;
 }
 

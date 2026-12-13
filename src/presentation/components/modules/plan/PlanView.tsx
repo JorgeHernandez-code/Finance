@@ -9,10 +9,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/presentation/compone
 import { Badge } from '@/presentation/components/ui/badge';
 import { Progress } from '@/presentation/components/ui/progress';
 import { CheckinButton } from './CheckinButton';
+import { DebtPayoffSection } from './DebtPayoffSection';
+import type { DebtPayoffPlan } from '@/domain/finance/debtPlan';
 import { MoneyByCurrency } from '../shared/Money';
 
 interface PlanViewProps {
   plan: FinancialPlan;
+  payoff: DebtPayoffPlan;
   commitments: Commitments;
   defaultCurrency: string;
   checkins: {
@@ -59,7 +62,14 @@ function ObjectiveRow({ o }: { o: Objective }) {
   );
 }
 
-export function PlanView({ plan, commitments, defaultCurrency, checkins, monthCloseWindow }: PlanViewProps) {
+export function PlanView({
+  plan,
+  payoff,
+  commitments,
+  defaultCurrency,
+  checkins,
+  monthCloseWindow,
+}: PlanViewProps) {
   const cap = plan.capacity;
   const cur = cap.currency;
 
@@ -80,6 +90,8 @@ export function PlanView({ plan, commitments, defaultCurrency, checkins, monthCl
           </CardContent>
         </Card>
       )}
+
+      <DebtPayoffSection plan={payoff} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
