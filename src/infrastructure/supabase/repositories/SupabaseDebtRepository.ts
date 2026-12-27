@@ -5,6 +5,7 @@ import type {
   DebtInput,
   DebtPaymentInput,
   DebtBalanceConfirmation,
+  LoanReceivedInput,
 } from '@/domain/repositories/IDebtRepository';
 import type { Debt, DebtPayment } from '@/domain/entities/Debt';
 import { friendlyDbError, mapDebt, num, numOrNull } from '../mappers';
@@ -154,6 +155,20 @@ export class SupabaseDebtRepository implements IDebtRepository {
     if (error) {
       console.error('[SupabaseDebtRepository.addPayment]', error.code);
       throw new Error(friendlyDbError(error.message, 'No se pudo registrar el pago.'));
+    }
+  }
+
+  async recordLoanReceived(_userId: string, debtId: string, input: LoanReceivedInput): Promise<void> {
+    const { error } = await this.client.rpc('record_loan_received', {
+      p_debt_id: debtId,
+      p_account_id: input.accountId,
+      p_amount: input.amount,
+      p_date: input.date,
+      p_notes: input.notes ?? null,
+    });
+    if (error) {
+      console.error('[SupabaseDebtRepository.recordLoanReceived]', error.code);
+      throw new Error(friendlyDbError(error.message, 'No se pudo registrar el préstamo recibido.'));
     }
   }
 }

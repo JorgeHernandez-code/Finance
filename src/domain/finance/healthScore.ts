@@ -26,7 +26,7 @@ import {
 import { sumMoney } from '@/shared/lib/money';
 import { monthlyCapacity } from './cashflow';
 import { debtGaps, agreedDate, isOpenDebt } from './debts';
-import type { FinancialSnapshot, SnapshotDebt } from './snapshot';
+import { isBookkeeping, type FinancialSnapshot, type SnapshotDebt } from './snapshot';
 
 export const HEALTH_RULES_VERSION = 'v1';
 
@@ -102,7 +102,7 @@ function asOf(snapshot: FinancialSnapshot, end: IsoDate) {
   const createdBy = (createdAt: string) => createdAt <= endTs;
   return {
     // Los ajustes de conciliación corrigen saldos: no son registro ni flujo.
-    transactions: snapshot.transactions.filter((t) => !t.isAdjustment && createdBy(t.createdAt)),
+    transactions: snapshot.transactions.filter((t) => !isBookkeeping(t) && createdBy(t.createdAt)),
     accounts: snapshot.accounts.filter((a) => createdBy(a.createdAt)),
     debts: snapshot.debts.filter((d) => createdBy(d.createdAt)),
     goals: snapshot.goals.filter((g) => createdBy(g.createdAt)),

@@ -6,8 +6,8 @@ import {
   planGroupOf,
   quincenaOf,
 } from '@/domain/finance/debtPlan';
-import { toDebtView } from '@/domain/finance/debts';
-import type { SnapshotIncomeSource } from '@/domain/finance/snapshot';
+import { isOpenDebt, isPendingLoan, toDebtView } from '@/domain/finance/debts';
+import { isBookkeeping, type SnapshotIncomeSource } from '@/domain/finance/snapshot';
 import { TODAY, account, debt, recurring, snap } from './fixtures';
 
 // Cifras ficticias.
@@ -257,5 +257,50 @@ describe('cuando no alcanza: qué pagar primero y qué negociar', () => {
       short: 200,
       advice: 'cover',
     });
+  });
+});
+
+describe('préstamo por recibir', () => {
+  // Cifras ficticias. Llega 1.000 el 30 oct; se devuelven 1.200 el 30 nov.
+  const loan = () =>
+    debt({
+      id: 'prestamo',
+      creditorName: 'Prestamista',
+      kind: 'personal_loan',
+      priority: 'high',
+      principalAmount: 1200,
+      remainingBalance: 1200,
+      dueDate: '2026-11-30',
+      nextPaymentDate: '2026-11-30',
+      installmentAmount: 1200,
+      disbursement: { status: 'pending', amount: 1000, expectedDate: '2026-10-30', accountId: null },
+    });
+
+  it('no se cuenta como deuda abierta ni en el total hasta que llega', () => {
+    const d = loan();
+    expect(isOpenDebt(d)).toBe(false);
+    expect(isPendingLoan(d)).toBe(true);
+    const cop = buildDebtPayoffPlan(base({ debts: [d] }), { share: 0 }).byCurrency[0]!;
+    expect(cop.totalDebt).toBe(0);
+  });
+
+  it('entra como dinero recibido (no ingreso) en su quincena y se paga desde entonces', () => {
+    const s = base({ incomeSources: [income({ amount: 2000 })], debts: [loan()] });
+    const cop = buildDebtPayoffPlan(s, { share: 0, show: 4 }).byCurrency[0]!;
+    const [q15, q31, q15n, q30n] = cop.quincenas;
+    expect(q15!.loanIn).toBe(0);
+    expect(q31!.loanIn).toBe(1000);
+    expect(q31!.income).toBe(1000); // el préstamo no se suma al ingreso
+    expect(q31!.loansIn.map((l) => l.name)).toEqual(['Prestamista']);
+    expect(q31!.payments).toEqual([]); // no se paga antes de la fecha pactada
+    expect(q15n!.payments).toEqual([]);
+    expect(q30n!.payments.map((p) => [p.name, p.amount])).toEqual([['Prestamista', 1000]]);
+    expect(q30n!.shortfalls[0]).toMatchObject({ name: 'Prestamista', short: 200, advice: 'cover' });
+  });
+
+  it('un préstamo recibido no es ingreso ni actividad', () => {
+    expect(isBookkeeping({ isLoanProceeds: true })).toBe(true);
+    expect(isBookkeeping({ isAdjustment: true })).toBe(true);
+    expect(isBookkeeping({})).toBe(false);
   });
 });

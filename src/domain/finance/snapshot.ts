@@ -100,6 +100,8 @@ export interface SnapshotDebt {
   createdAt: string;
   /** Grupo del plan elegido por el usuario. null/undefined = se deduce de los datos. */
   planGroup?: DebtPlanGroup | null;
+  /** Deuda nacida de un préstamo que se recibe (o se recibirá) en una cuenta. */
+  disbursement?: SnapshotDisbursement | null;
 }
 
 export interface SnapshotDebtPayment {
@@ -186,7 +188,22 @@ export interface SnapshotTransaction {
   description: string;
   /** Ajuste de conciliación: corrige el saldo, no es ingreso, gasto ni actividad. */
   isAdjustment?: boolean;
+  /** Dinero de un préstamo recibido: sube el saldo, no es ingreso ni actividad. */
+  isLoanProceeds?: boolean;
   incomeSourceId?: string | null;
+}
+
+/** Movimientos que corrigen o financian el saldo sin ser ingreso, gasto ni actividad. */
+export function isBookkeeping(t: Pick<SnapshotTransaction, 'isAdjustment' | 'isLoanProceeds'>): boolean {
+  return !!t.isAdjustment || !!t.isLoanProceeds;
+}
+
+export interface SnapshotDisbursement {
+  /** pending = el préstamo aún no llega (no suma a lo que debes); received = ya llegó. */
+  status: 'pending' | 'received';
+  amount: number;
+  expectedDate: IsoDate | null;
+  accountId: string | null;
 }
 
 export type IncomeKind = 'salary' | 'remittance' | 'bonus' | 'other';

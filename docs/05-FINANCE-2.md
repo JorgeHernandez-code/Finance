@@ -187,3 +187,12 @@ Reglas nuevas en el código:
 Ningún valor del plan es negativo: el faltante se muestra aparte ("No alcanza para").
 
 **Despliegue:** aplicar 0018 en Supabase y después desplegar el código.
+
+## 8. Migración 0019: préstamos por recibir
+
+Una deuda puede nacer de un préstamo que **todavía no ha llegado**. Se registra con el monto que se recibirá, la fecha esperada y la cuenta de destino (`debts.disbursement_*`, estado `pending`). El monto principal de la deuda es lo que se devolverá (puede incluir intereses o un recargo).
+
+- **Mientras está por recibir:** no suma al saldo de ninguna cuenta, no cuenta en "Lo que debo" ni en los totales, y aparece aparte en `/debts` ("Préstamos por recibir"). En el plan de pago entra como dinero estimado en la quincena de la fecha esperada, y la deuda solo se programa desde ese momento.
+- **Cuando llega:** "Registrar que llegó" llama a `record_loan_received`, que crea una transferencia de entrada de una sola pata con `is_loan_proceeds = true` y `debt_id`, y marca el préstamo como recibido. El saldo de la cuenta sube, pero esa transacción **no es ingreso**: igual que un ajuste de conciliación, se excluye de reportes, flujo de caja, racha, acciones y salud financiera (`isBookkeeping` en `domain/finance/snapshot.ts`). La función es idempotente y exige que la cuenta esté en la moneda del préstamo.
+
+**Despliegue:** aplicar 0019 en Supabase y después desplegar el código.

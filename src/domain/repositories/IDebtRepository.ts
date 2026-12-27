@@ -39,6 +39,13 @@ export interface DebtPaymentInput {
   idempotencyKey: string;
 }
 
+export interface LoanReceivedInput {
+  accountId: string;
+  amount: number;
+  date: string;
+  notes?: string | null;
+}
+
 export interface DebtBalanceConfirmation {
   amount: number;
   confirmedAt: string;
@@ -53,4 +60,6 @@ export interface IDebtRepository {
   confirmBalance(userId: string, id: string, input: DebtBalanceConfirmation): Promise<void>;
   delete(userId: string, id: string): Promise<void>;
   addPayment(userId: string, debtId: string, input: DebtPaymentInput): Promise<void>;
+  /** Registra la llegada de un préstamo por recibir: sube el saldo de la cuenta sin ser ingreso. */
+  recordLoanReceived(userId: string, debtId: string, input: LoanReceivedInput): Promise<void>;
 }

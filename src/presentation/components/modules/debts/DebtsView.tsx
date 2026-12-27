@@ -19,6 +19,7 @@ import {
 import {
   DEBT_GAP_LABEL,
   agreedDate,
+  isPendingLoan,
   summarizeDebts,
   simulatePayoff,
   suggestDebtOrder,
@@ -42,6 +43,7 @@ import { DebtFormDialog } from './DebtFormDialog';
 import { AddPaymentDialog, type PaymentAccountOption, type PaymentCategoryOption } from './AddPaymentDialog';
 import { ConfirmBalanceDialog } from './ConfirmBalanceDialog';
 import { DeleteDebtDialog } from './DeleteDebtDialog';
+import { LoanReceivedDialog } from './LoanReceivedDialog';
 import { ConsolidatedNote, MoneyByCurrency } from '../shared/Money';
 import { CheckinButton } from '../plan/CheckinButton';
 
@@ -86,6 +88,7 @@ export function DebtsView({
   const [payingDebt, setPayingDebt] = useState<Debt | null>(null);
   const [confirming, setConfirming] = useState<Debt | null>(null);
   const [deleting, setDeleting] = useState<Debt | null>(null);
+  const [receiving, setReceiving] = useState<Debt | null>(null);
 
   const today = todayIso();
   const summary = useMemo(
@@ -97,7 +100,8 @@ export function DebtsView({
     queryClient.invalidateQueries({ queryKey: ['debts', userId] });
   }
 
-  const open = summary.debts.filter((d) => d.timeline !== 'paid');
+  const pendingLoans = summary.debts.filter(isPendingLoan);
+  const open = summary.debts.filter((d) => d.timeline !== 'paid' && !isPendingLoan(d));
   const paid = summary.debts.filter((d) => d.timeline === 'paid');
   const mine = suggestDebtOrder(open.filter((d) => d.direction === 'i_owe'));
   const owedToMe = open.filter((d) => d.direction === 'owed_to_me');
@@ -206,6 +210,54 @@ export function DebtsView({
         </div>
       ) : (
         <>
+          {pendingLoans.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <h2 className="text-sm font-semibold text-muted-foreground">Préstamos por recibir</h2>
+              <p className="text-xs text-muted-foreground">
+                No suman a lo que debes ni a tus cuentas hasta que llegan. Cuando llegue el dinero,
+                regístralo: sube el saldo de la cuenta pero no cuenta como ingreso.
+              </p>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {pendingLoans.map((d) => (
+                  <Card key={d.id}>
+                    <CardContent className="flex flex-col gap-2 p-5 text-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-medium text-foreground">{d.creditorName}</p>
+                        <Badge variant="warning">Por recibir</Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Recibes {formatMoney(d.disbursement!.amount, d.currency)}
+                        {d.disbursement!.expectedDate
+                          ? ` el ${format(parseISO(d.disbursement!.expectedDate), "d 'de' MMM", { locale: es })}`
+                          : ''}
+                        . Devuelves{' '}
+                        {formatMaybeMoney(d.remainingBalance, d.currency, 'un monto por confirmar')}
+                        {agreedDate(d)
+                          ? ` el ${format(parseISO(agreedDate(d)!), "d 'de' MMM yyyy", { locale: es })}`
+                          : ''}
+                        .
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" onClick={() => setReceiving(d)}>
+                          <HandCoins className="size-4" /> Registrar que llegó
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setEditing(d);
+                            setDialogOpen(true);
+                          }}
+                        >
+                          <Pencil className="size-4" /> Editar
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          )}
           <DebtGrid
             title="Lo que debo"
             debts={mine}
@@ -302,6 +354,15 @@ export function DebtsView({
         onOpenChange={(o) => !o && setConfirming(null)}
         onSaved={() => {
           setConfirming(null);
+          invalidate();
+        }}
+      />
+      <LoanReceivedDialog
+        debt={receiving}
+        accounts={accounts}
+        onOpenChange={(o) => !o && setReceiving(null)}
+        onSaved={() => {
+          setReceiving(null);
           invalidate();
         }}
       />

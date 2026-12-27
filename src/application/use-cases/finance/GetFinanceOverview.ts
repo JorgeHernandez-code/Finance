@@ -20,7 +20,7 @@ import {
   type Streak,
 } from '@/domain/finance/progress';
 import type { HealthScore } from '@/domain/finance/healthScore';
-import type { FinancialSnapshot, SnapshotGoal } from '@/domain/finance/snapshot';
+import { isBookkeeping, type FinancialSnapshot, type SnapshotGoal } from '@/domain/finance/snapshot';
 import { LESSONS, nextLesson } from '@/domain/academy/lessons';
 import type { CategoryBreakdownItem, MonthlyPoint } from '@/domain/entities/DashboardSummary';
 
@@ -99,7 +99,7 @@ export function buildFinanceOverview(snapshot: FinancialSnapshot, health: Health
   const goalName = new Map(snapshot.goals.map((g) => [g.id, g]));
   const activity: ActivityItem[] = [
     ...snapshot.transactions
-      .filter((t) => !t.isAdjustment)
+      .filter((t) => !isBookkeeping(t))
       .slice(0, 40)
       .map((t) => ({
         key: `t-${t.id}`,

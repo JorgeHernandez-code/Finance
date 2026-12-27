@@ -1,6 +1,6 @@
 import { addToTotals, divideMoney, sumMoney, subtractTotals, type CurrencyTotals } from '@/shared/lib/money';
 import { addMonthsIso, daysBetween, isBetween, monthEnd, monthStart, type IsoDate } from '@/shared/lib/dates';
-import type { BillingCycle, FinancialSnapshot, SnapshotRecurring } from './snapshot';
+import { isBookkeeping, type BillingCycle, type FinancialSnapshot, type SnapshotRecurring } from './snapshot';
 
 /** Factor para pasar un importe recurrente a su equivalente mensual. */
 const MONTHLY_FACTOR: Record<BillingCycle, number> = {
@@ -59,7 +59,7 @@ export function summarizeMonth(snapshot: FinancialSnapshot, anyDayOfMonth: IsoDa
 
   for (const t of snapshot.transactions) {
     // Un ajuste de conciliación corrige el saldo: no es ingreso, gasto ni movimiento del mes.
-    if (t.isAdjustment || !isBetween(t.date, start, end)) continue;
+    if (isBookkeeping(t) || !isBetween(t.date, start, end)) continue;
     if (t.type === 'transfer') {
       if (t.transferDirection)
         addToTotals(summary.balanceChange, t.currency, t.transferDirection === 'in' ? t.amount : -t.amount);

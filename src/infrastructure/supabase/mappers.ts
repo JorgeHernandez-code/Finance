@@ -59,6 +59,15 @@ export function mapDebt(row: DebtRow, balance?: Partial<DebtBalanceRow>): Snapsh
     notes: row.notes,
     createdAt: row.created_at,
     planGroup: row.plan_group ?? null,
+    disbursement:
+      row.disbursement_status && row.disbursement_amount !== null
+        ? {
+            status: row.disbursement_status,
+            amount: Number(row.disbursement_amount),
+            expectedDate: row.disbursement_expected_date ?? null,
+            accountId: row.disbursement_account_id ?? null,
+          }
+        : null,
   };
 }
 

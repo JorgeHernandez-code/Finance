@@ -22,7 +22,14 @@ export function resolveCountry(country: string | null, currency: string): Resolv
 
 /** Abierta = no pagada y con saldo pendiente (o con saldo DESCONOCIDO: no se da por pagada). */
 export function isOpenDebt(debt: SnapshotDebt): boolean {
+  // Un préstamo que aún no llega todavía no se debe.
+  if (isPendingLoan(debt)) return false;
   return debt.status !== 'paid' && (debt.remainingBalance === null || debt.remainingBalance > 0);
+}
+
+/** Préstamo por recibir: la deuda existe, pero el dinero aún no llega. */
+export function isPendingLoan(debt: SnapshotDebt): boolean {
+  return debt.status !== 'paid' && debt.disbursement?.status === 'pending';
 }
 
 /** Próxima fecha ACORDADA (cuota o vencimiento). null = sin fecha acordada. */
@@ -38,7 +45,8 @@ export type DebtTimeline = 'paid' | 'overdue' | 'due_soon' | 'scheduled' | 'no_d
  * si tiene fecha acordada pasada y saldo pendiente.
  */
 export function debtTimeline(debt: SnapshotDebt, today: IsoDate): DebtTimeline {
-  if (!isOpenDebt(debt)) return 'paid';
+  // Un préstamo por recibir conserva su línea de tiempo (su fecha de devolución).
+  if (debt.status === 'paid' || (debt.remainingBalance !== null && debt.remainingBalance <= 0)) return 'paid';
   if (debt.status === 'overdue') return 'overdue';
   const date = agreedDate(debt);
   if (!date) return 'no_date';
@@ -169,7 +177,8 @@ export function toDebtView(debt: SnapshotDebt, today: IsoDate): DebtView {
 export function summarizeDebts(snapshot: FinancialSnapshot): DebtSummary {
   const { today, rates } = snapshot;
   const views = snapshot.debts.map((d) => toDebtView(d, today));
-  const open = views.filter((d) => d.timeline !== 'paid');
+  // Los préstamos por recibir no suman a lo que debes hasta que llegan.
+  const open = views.filter((d) => d.timeline !== 'paid' && !isPendingLoan(d));
   const mine = open.filter((d) => d.direction === 'i_owe');
   const byDate = (a: DebtView, b: DebtView) =>
     (agreedDate(a) ?? '9999').localeCompare(agreedDate(b) ?? '9999');
@@ -349,6 +358,6 @@ export function nextDueWithin(debts: DebtView[], today: IsoDate, days: number): 
   const limit = addDaysIso(today, days);
   return debts.filter((d) => {
     const date = agreedDate(d);
-    return d.timeline !== 'paid' && date !== null && date >= today && date <= limit;
+    return d.timeline !== 'paid' && !isPendingLoan(d) && date !== null && date >= today && date <= limit;
   });
 }

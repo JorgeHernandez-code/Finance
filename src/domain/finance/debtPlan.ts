@@ -13,6 +13,8 @@
  *   · recurrentes sin fecha → su equivalente mensual repartido en dos quincenas;
  *   · el interés mensual se aplica por mitades en cada quincena;
  *   · la primera quincena parte del dinero disponible real (saldos ≥ 0);
+ *   · un préstamo por recibir entra como dinero recibido (NO ingreso) en la
+ *     quincena de su fecha esperada, y su deuda se programa desde entonces;
  *   · si no alcanza, se paga en orden de prioridad (dejando el colchón para
  *     vivir) y lo que falta se lista como "negociar / aplazar". Ningún valor
  *     mostrado es negativo: el faltante se informa aparte.
@@ -20,7 +22,7 @@
 import { addDaysIso, addMonthsIso, monthEnd, monthStart, type IsoDate } from '@/shared/lib/dates';
 import { addToTotals, sumMoney, type CurrencyTotals } from '@/shared/lib/money';
 import { monthlyEquivalent } from './cashflow';
-import { isOpenDebt, monthlyRate, toDebtView, type DebtView } from './debts';
+import { isOpenDebt, isPendingLoan, monthlyRate, toDebtView, type DebtView } from './debts';
 import { findRate } from './fx';
 import { expectedIncomeEvents, netIncomeByCurrency } from './income';
 import type { BillingCycle, DebtPlanGroup, FinancialSnapshot, SnapshotRecurring } from './snapshot';
@@ -148,6 +150,9 @@ export interface QuincenaPlan extends Quincena {
   /** Dinero disponible al empezar (solo la primera quincena; las demás, 0). */
   startingCash: number;
   income: number;
+  /** Préstamos que se espera recibir en la quincena (no son ingreso). */
+  loanIn: number;
+  loansIn: { debtId: string; name: string; amount: number; date: IsoDate }[];
   /** Colchón para vivir (comida, arriendo, servicios) que no se toca. */
   reserve: number;
   /** Recurrentes programados (no enlazados a deudas). */
@@ -218,6 +223,10 @@ interface SimDebt {
   quincenasOpen: number;
   payoff: IsoDate | null;
   linkedRecurring: SnapshotRecurring[];
+  /** Préstamo por recibir: fecha esperada de llegada. null = ya es deuda vigente. */
+  activeFrom: IsoDate | null;
+  /** Monto que se espera recibir (solo préstamos por recibir). */
+  disbursement: number;
 }
 
 export interface PlanOptions {
@@ -269,10 +278,23 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
   const open = s.debts
     .filter((d) => d.direction === 'i_owe' && isOpenDebt(d))
     .map((d) => toDebtView(d, today));
+  // Préstamos por recibir con fecha esperada: el plan supone que llegan ese día.
+  const pendingLoans = s.debts
+    .filter((d) => d.direction === 'i_owe' && isPendingLoan(d))
+    .map((d) => toDebtView(d, today));
+  for (const d of pendingLoans) {
+    const exp = d.disbursement?.expectedDate;
+    toConfirm.push(
+      exp
+        ? `${d.creditorName}: préstamo por recibir el ${exp}. El plan supone que llega; no suma a lo que debes hasta que lo registres.`
+        : `${d.creditorName}: préstamo por recibir sin fecha (no se incluye en el plan).`
+    );
+  }
+  const planDebts = [...open, ...pendingLoans.filter((d) => d.disbursement?.expectedDate)];
   const active = s.recurring.filter((r) => r.status === 'active');
   const currencies = [
     ...new Set([
-      ...open.map((d) => d.currency),
+      ...planDebts.map((d) => d.currency),
       ...(s.incomeSources ?? []).filter((i) => i.status === 'active').map((i) => i.currency),
     ]),
   ];
@@ -289,7 +311,7 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
 
   const byCurrency = currencies.sort().map((currency): CurrencyPlan => {
     const notes: string[] = [];
-    const sims: SimDebt[] = open
+    const sims: SimDebt[] = planDebts
       .filter((d) => d.currency === currency)
       .map((view) => {
         const rate = monthlyRate(view);
@@ -302,6 +324,8 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
           quincenasOpen: 0,
           payoff: null,
           linkedRecurring: active.filter((r) => r.debtId === view.id && r.currency === currency),
+          activeFrom: isPendingLoan(view) ? (view.disbursement?.expectedDate ?? null) : null,
+          disbursement: isPendingLoan(view) ? (view.disbursement?.amount ?? 0) : 0,
         };
       });
     for (const d of sims) {
@@ -341,13 +365,26 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
 
       const payments: PlanPayment[] = [];
       const dues: Due[] = [];
+      // Un préstamo por recibir solo se paga desde la quincena en que llega.
+      const isActive = (d: SimDebt) => !d.activeFrom || d.activeFrom <= q.end;
+      const loansIn = schedulable
+        .filter((d) => d.activeFrom && d.activeFrom >= from && d.activeFrom <= q.end)
+        .map((d) => ({
+          debtId: d.view.id,
+          name: d.view.creditorName,
+          amount: d.disbursement,
+          date: d.activeFrom!,
+        }));
+      const loanIn = sumMoney(loansIn.map((l) => l.amount));
+      if (loansIn.length) estimated = true;
 
       for (const r of recurringInCurrency) {
         const linked = r.debtId ? schedulable.find((d) => d.view.id === r.debtId) : undefined;
         if (r.debtId && !linked) {
           // Enlazado a una deuda ya pagada o fuera del plan: deja de cobrarse al terminar la deuda.
-          if (!open.some((d) => d.id === r.debtId)) continue;
+          if (!planDebts.some((d) => d.id === r.debtId)) continue;
         }
+        if (linked && !isActive(linked)) continue;
         const dates = occurrences(r, from, q.end);
         let amount = sumMoney(dates.map(() => r.amount));
         if (!r.nextBillingDate) {
@@ -369,7 +406,8 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
 
       // Cuotas pactadas de deudas SIN recurrente enlazado.
       for (const d of schedulable) {
-        if (d.balance <= 0 || d.linkedRecurring.length > 0 || !d.view.installmentAmount) continue;
+        if (d.balance <= 0 || d.linkedRecurring.length > 0 || !d.view.installmentAmount || !isActive(d))
+          continue;
         const dates = d.view.nextPaymentDate
           ? occurrences({ billingCycle: 'monthly', nextBillingDate: d.view.nextPaymentDate }, from, q.end)
           : [];
@@ -391,7 +429,7 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
 
       const startingCash = i === 0 ? cashFor(currency) : 0;
       const reserve = reserveFor(currency);
-      let cash = round2(startingCash + income - reserve);
+      let cash = round2(startingCash + income + loanIn - reserve);
       let recurring = 0;
       let fixedDebt = 0;
       const shortfalls: PlanShortfall[] = [];
@@ -443,7 +481,7 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
       const toDebtsStart = pool;
       for (const d of schedulable) {
         if (pool <= 0) break;
-        if (d.balance <= 0) continue;
+        if (d.balance <= 0 || !isActive(d)) continue;
         const pay = Math.min(pool, d.balance);
         d.balance = round2(d.balance - pay);
         d.paid += pay;
@@ -454,6 +492,7 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
 
       // Interés del periodo (mitad del mensual) y cierre de deudas pagadas.
       for (const d of schedulable) {
+        if (!isActive(d)) continue;
         if (d.balance > 0) {
           d.quincenasOpen++;
           if (d.rate > 0) d.balance = round2(d.balance * (1 + d.rate / 2));
@@ -468,6 +507,8 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
         start: from,
         startingCash,
         income,
+        loanIn,
+        loansIn,
         reserve,
         recurring: round2(recurring),
         fixedDebt: round2(fixedDebt),
@@ -499,6 +540,9 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
             ? ['Cuota fija enlazada a un recurrente (se cuenta una sola vez).']
             : []),
           ...(d.group === 'family' ? ['Cuota flexible: recibe lo que queda después de las demás.'] : []),
+          ...(d.activeFrom
+            ? [`Préstamo por recibir el ${d.activeFrom}: no suma a lo que debes hasta que lo registres.`]
+            : []),
         ],
       })),
       ...sims
@@ -516,7 +560,10 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
         })),
     ];
 
-    const totalDebt = sumMoney(schedulable.map((d) => d.view.remainingBalance ?? 0));
+    // Los préstamos por recibir no suman a lo que debes hasta que llegan.
+    const totalDebt = sumMoney(
+      schedulable.filter((d) => !d.activeFrom).map((d) => d.view.remainingBalance ?? 0)
+    );
     const scheduled = debts.filter((d) => d.status === 'scheduled');
     const allPaidDate =
       schedulable.length > 0 && scheduled.length === schedulable.length

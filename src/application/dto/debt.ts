@@ -109,3 +109,19 @@ export const confirmDebtBalanceSchema = z.object({
   confirmedAt: isoDate,
 });
 export type ConfirmDebtBalanceInput = z.input<typeof confirmDebtBalanceSchema>;
+
+/** Llegada de un préstamo por recibir: el dinero entra a la cuenta sin ser ingreso. */
+export const loanReceivedSchema = z.object({
+  debtId: z.string().uuid(),
+  accountId: z.string().uuid('Elige la cuenta donde llegó'),
+  amount: z.coerce.number().positive('El monto debe ser mayor a 0'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida'),
+  notes: z
+    .string()
+    .trim()
+    .max(500)
+    .nullable()
+    .optional()
+    .transform((value) => (value ? value : null)),
+});
+export type LoanReceivedDto = z.input<typeof loanReceivedSchema>;

@@ -45,7 +45,7 @@ export class SupabaseFinancialSnapshotRepository {
       c
         .from('transactions')
         .select(
-          'id, type, transfer_direction, is_adjustment, income_source_id, amount, currency, transaction_date, created_at, account_id, category_id, subscription_id, description, categories:category_id(name, color)'
+          'id, type, transfer_direction, is_adjustment, is_loan_proceeds, income_source_id, amount, currency, transaction_date, created_at, account_id, category_id, subscription_id, description, categories:category_id(name, color)'
         )
         .eq('user_id', userId)
         .is('deleted_at', null)
@@ -142,6 +142,7 @@ export class SupabaseFinancialSnapshotRepository {
       type: 'income' | 'expense' | 'transfer';
       transfer_direction: 'in' | 'out' | null;
       is_adjustment: boolean;
+      is_loan_proceeds: boolean;
       income_source_id: string | null;
       amount: number;
       currency: string;
@@ -213,6 +214,7 @@ export class SupabaseFinancialSnapshotRepository {
         type: t.type,
         transferDirection: t.transfer_direction,
         isAdjustment: t.is_adjustment,
+        isLoanProceeds: t.is_loan_proceeds,
         incomeSourceId: t.income_source_id,
         amount: num(t.amount),
         currency: t.currency,

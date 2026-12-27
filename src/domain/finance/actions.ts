@@ -9,7 +9,7 @@ import { agreedDate, isBalanceConfirmed, isOpenDebt } from './debts';
 import { goalMetrics } from './savings';
 import { isMonthCloseWindow } from './plan';
 import { incomeReminders } from './income';
-import type { FinancialSnapshot } from './snapshot';
+import { isBookkeeping, type FinancialSnapshot } from './snapshot';
 
 export interface NextAction {
   key: string;
@@ -75,7 +75,7 @@ export function nextActions(s: FinancialSnapshot, limit = 5): NextAction[] {
   const thisWeek = weekStart(today);
   if (
     s.accounts.length > 0 &&
-    !s.transactions.some((t) => !t.isAdjustment && t.createdAt.slice(0, 10) >= thisWeek)
+    !s.transactions.some((t) => !isBookkeeping(t) && t.createdAt.slice(0, 10) >= thisWeek)
   ) {
     actions.push({
       key: 'log-week',

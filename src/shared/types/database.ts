@@ -157,6 +157,8 @@ export interface Database {
           idempotency_key: string | null;
           subscription_id: string | null;
           is_adjustment: boolean;
+          is_loan_proceeds: boolean;
+          debt_id: string | null;
           income_source_id: string | null;
           deleted_at: string | null;
           created_at: string;
@@ -181,6 +183,8 @@ export interface Database {
           idempotency_key?: string | null;
           subscription_id?: string | null;
           is_adjustment?: boolean;
+          is_loan_proceeds?: boolean;
+          debt_id?: string | null;
           income_source_id?: string | null;
           deleted_at?: string | null;
           created_at?: string;
@@ -273,6 +277,11 @@ export interface Database {
           responsibility: 'own' | 'shared' | 'third_party';
           next_installment_number: number | null;
           plan_group: DebtPlanGroupDb | null;
+          disbursement_amount: number | null;
+          disbursement_expected_date: string | null;
+          disbursement_account_id: string | null;
+          disbursement_status: 'pending' | 'received' | null;
+          disbursement_transaction_id: string | null;
           import_ref: string | null;
           created_at: string;
           updated_at: string;
@@ -304,6 +313,11 @@ export interface Database {
           responsibility?: 'own' | 'shared' | 'third_party';
           next_installment_number?: number | null;
           plan_group?: DebtPlanGroupDb | null;
+          disbursement_amount?: number | null;
+          disbursement_expected_date?: string | null;
+          disbursement_account_id?: string | null;
+          disbursement_status?: 'pending' | 'received' | null;
+          disbursement_transaction_id?: string | null;
           import_ref?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -874,6 +888,16 @@ export interface Database {
           p_notes?: string | null;
         };
         Returns: number;
+      };
+      record_loan_received: {
+        Args: {
+          p_debt_id: string;
+          p_account_id: string;
+          p_amount: number;
+          p_date: string;
+          p_notes?: string | null;
+        };
+        Returns: string;
       };
       record_income_receipt: {
         Args: {

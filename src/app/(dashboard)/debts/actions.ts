@@ -9,6 +9,7 @@ import { UpdateDebt } from '@/application/use-cases/debts/UpdateDebt';
 import { DeleteDebt } from '@/application/use-cases/debts/DeleteDebt';
 import { AddDebtPayment } from '@/application/use-cases/debts/AddDebtPayment';
 import { ConfirmDebtBalance } from '@/application/use-cases/debts/ConfirmDebtBalance';
+import { RecordLoanReceived } from '@/application/use-cases/debts/RecordLoanReceived';
 import { SupabaseAccountRepository } from '@/infrastructure/supabase/repositories/SupabaseAccountRepository';
 import { CheckOutflow, type NegativeBalanceWarning } from '@/application/use-cases/accounts/BalanceUseCases';
 import type {
@@ -16,6 +17,7 @@ import type {
   UpdateDebtInput,
   DebtPaymentInputDto,
   ConfirmDebtBalanceInput,
+  LoanReceivedDto,
 } from '@/application/dto/debt';
 import type { DebtPayment } from '@/domain/entities/Debt';
 
@@ -126,4 +128,17 @@ export async function listDebtPaymentsAction(
   } catch (error) {
     return { error: errorMessage(error, 'No se pudo cargar el historial.') };
   }
+}
+
+export async function recordLoanReceivedAction(input: LoanReceivedDto): Promise<DebtActionResult> {
+  try {
+    const { supabase, userId } = await requireUserId();
+    await new RecordLoanReceived(new SupabaseDebtRepository(supabase)).execute(userId, input);
+  } catch (error) {
+    return { error: errorMessage(error, 'No se pudo registrar el préstamo recibido.') };
+  }
+  revalidateFinance();
+  revalidatePath('/accounts');
+  revalidatePath('/transactions');
+  return { success: true };
 }
