@@ -8,13 +8,15 @@ import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { AlertTriangle, ArrowDown, ArrowUp } from 'lucide-react';
 import { saveDebtPlanOrderAction } from '@/app/(dashboard)/plan/actions';
-import { PLAN_GROUP_LABEL, type DebtPayoffPlan } from '@/domain/finance/debtPlan';
+import type { Route } from 'next';
+import { PLAN_GROUP_LABEL, type DebtPayoffPlan, type PlanShortfall } from '@/domain/finance/debtPlan';
 import type { DebtPlanGroup } from '@/domain/finance/snapshot';
 import { formatMaybeMoney, formatMoney } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/presentation/components/ui/card';
 import { Badge } from '@/presentation/components/ui/badge';
 import { Button } from '@/presentation/components/ui/button';
+import { Input } from '@/presentation/components/ui/input';
 
 const day = (iso: string) => format(parseISO(iso), "d 'de' MMM", { locale: es });
 const monthYear = (iso: string) => format(parseISO(iso), 'MMM yyyy', { locale: es });
@@ -92,8 +94,23 @@ function OrderEditor({ order }: { order: DebtPlanGroup[] }) {
   );
 }
 
-export function DebtPayoffSection({ plan }: { plan: DebtPayoffPlan }) {
+const ADVICE: Record<PlanShortfall['advice'], { label: string; text: string }> = {
+  negotiate: { label: 'Negociar', text: 'abona lo que alcanza y pide plazo para el resto' },
+  cover: { label: 'Cubrir', text: 'es prioritaria: busca cómo cubrir lo que falta antes de la fecha' },
+  pause: { label: 'Pausar', text: 'gasto no esencial: pausa o aplaza este cobro' },
+};
+
+export function DebtPayoffSection({
+  plan,
+  defaultCurrency,
+}: {
+  plan: DebtPayoffPlan;
+  defaultCurrency: string;
+}) {
   const sharePct = Math.round(plan.share * 100);
+  const reserve = plan.reserve[defaultCurrency] ?? 0;
+  const withParams = (share: number) =>
+    (reserve > 0 ? `/plan?share=${share}&colchon=${reserve}` : `/plan?share=${share}`) as Route;
   return (
     <Card>
       <CardHeader className="pb-2">
@@ -109,7 +126,7 @@ export function DebtPayoffSection({ plan }: { plan: DebtPayoffPlan }) {
           {SHARES.map((p) => (
             <Link
               key={p}
-              href={`/plan?share=${p}`}
+              href={withParams(p)}
               scroll={false}
               className={cn(
                 'rounded-md border px-2 py-1',
@@ -120,6 +137,26 @@ export function DebtPayoffSection({ plan }: { plan: DebtPayoffPlan }) {
             </Link>
           ))}
         </div>
+
+        <form method="get" action="/plan" className="flex flex-wrap items-center gap-2 text-xs">
+          <input type="hidden" name="share" value={sharePct} />
+          <label htmlFor="colchon" className="text-muted-foreground">
+            Colchón para vivir por quincena ({defaultCurrency}: comida, arriendo, servicios):
+          </label>
+          <Input
+            id="colchon"
+            name="colchon"
+            type="number"
+            min={0}
+            step={1000}
+            defaultValue={reserve || ''}
+            placeholder="0"
+            className="h-8 w-32"
+          />
+          <Button type="submit" size="sm" variant="outline">
+            Recalcular
+          </Button>
+        </form>
 
         {plan.byCurrency.length === 0 && (
           <p className="text-sm text-muted-foreground">
@@ -163,16 +200,34 @@ export function DebtPayoffSection({ plan }: { plan: DebtPayoffPlan }) {
                     )}
                   </p>
                   <dl className="grid grid-cols-2 gap-x-2 gap-y-0.5">
+                    {q.startingCash > 0 && (
+                      <>
+                        <dt className="text-muted-foreground">Tienes hoy</dt>
+                        <dd className="tabular text-right">{formatMoney(q.startingCash, c.currency)}</dd>
+                      </>
+                    )}
                     <dt className="text-muted-foreground">Ingresos</dt>
                     <dd className="tabular text-right">{formatMoney(q.income, c.currency)}</dd>
+                    {q.reserve > 0 && (
+                      <>
+                        <dt className="text-muted-foreground">Colchón para vivir</dt>
+                        <dd className="tabular text-right">−{formatMoney(q.reserve, c.currency)}</dd>
+                      </>
+                    )}
                     <dt className="text-muted-foreground">Recurrentes</dt>
                     <dd className="tabular text-right">−{formatMoney(q.recurring, c.currency)}</dd>
                     <dt className="text-muted-foreground">Cuotas fijas</dt>
                     <dd className="tabular text-right">−{formatMoney(q.fixedDebt, c.currency)}</dd>
                     <dt className="font-medium">Libre</dt>
-                    <dd className={cn('tabular text-right font-medium', q.free < 0 && 'text-danger')}>
-                      {formatMoney(q.free, c.currency)}
-                    </dd>
+                    <dd className="tabular text-right font-medium">{formatMoney(q.free, c.currency)}</dd>
+                    {q.shortfall > 0 && (
+                      <>
+                        <dt className="font-medium text-warning">No alcanza para</dt>
+                        <dd className="tabular text-right font-medium text-warning">
+                          {formatMoney(q.shortfall, c.currency)}
+                        </dd>
+                      </>
+                    )}
                     <dt className="text-muted-foreground">Abono a deudas</dt>
                     <dd className="tabular text-right">{formatMoney(q.toDebts, c.currency)}</dd>
                     <dt className="font-medium text-success">Puedes gastar</dt>
@@ -187,10 +242,30 @@ export function DebtPayoffSection({ plan }: { plan: DebtPayoffPlan }) {
                         {q.payments.map((p, i) => (
                           <li key={`${p.debtId}-${p.type}-${i}`}>
                             {p.name}: {formatMoney(p.amount, c.currency)}
-                            {p.type === 'fixed' ? ' (cuota fija)' : ''}
+                            {p.type === 'fixed' ? ' (cuota fija)' : ' (abono extra)'}
+                            {p.date ? ` · ${day(p.date)}` : ''}
                           </li>
                         ))}
                       </ol>
+                    </div>
+                  )}
+                  {q.shortfalls.length > 0 && (
+                    <div className="mt-2 border-t border-border pt-1">
+                      <p className="text-warning">Negociar o aplazar:</p>
+                      <ul className="flex flex-col gap-1">
+                        {q.shortfalls.map((x, i) => (
+                          <li key={`${x.debtId ?? x.recurringId ?? x.name}-${i}`}>
+                            <Badge variant={x.advice === 'cover' ? 'warning' : 'outline'} className="mr-1">
+                              {ADVICE[x.advice].label}
+                            </Badge>
+                            {x.name}
+                            {x.date ? ` (${day(x.date)})` : ''}: de {formatMoney(x.due, c.currency)}
+                            {x.pay > 0 ? `, paga ${formatMoney(x.pay, c.currency)}` : ''} y{' '}
+                            {x.advice === 'pause' ? 'aplaza' : 'faltan'} {formatMoney(x.short, c.currency)}.
+                            <span className="block text-muted-foreground">{ADVICE[x.advice].text}.</span>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   )}
                 </div>

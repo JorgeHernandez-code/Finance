@@ -14,6 +14,8 @@ import {
 import { createSubscriptionAction, updateSubscriptionAction } from '@/app/(dashboard)/subscriptions/actions';
 import { RECURRING_KIND_LABEL, type Subscription } from '@/domain/entities/Subscription';
 import { todayIso } from '@/shared/lib/dates';
+import { commuteCycleAmount } from '@/domain/finance/commute';
+import { formatMoney } from '@/shared/lib/format';
 import { SelectField } from '../shared/FormField';
 import type { TransactionFormOptions } from '@/application/use-cases/transactions/GetTransactionFormOptions';
 import { CURRENCIES } from '@/shared/config/currencies';
@@ -73,6 +75,7 @@ function toFormValues(editing: Subscription | null): SubscriptionInputDto {
       amountIsEstimate: false,
       cycleConfirmed: true,
       notes: null,
+      commute: null,
       icon: 'refresh',
       color: '#f59e0b',
     };
@@ -91,6 +94,7 @@ function toFormValues(editing: Subscription | null): SubscriptionInputDto {
     amountIsEstimate: editing.amountIsEstimate,
     cycleConfirmed: editing.cycleConfirmed,
     notes: editing.notes,
+    commute: editing.commute,
     icon: editing.icon,
     color: editing.color,
   };
@@ -112,6 +116,30 @@ export function SubscriptionFormDialog({
   useEffect(() => {
     if (open) form.reset(toFormValues(editing));
   }, [open, editing, form]);
+
+  const kind = form.watch('kind');
+  const commute = form.watch('commute');
+  const cycle = form.watch('billingCycle');
+  const currency = form.watch('currency');
+  const preview =
+    commute && cycle
+      ? commuteCycleAmount(
+          {
+            workDaysPerWeek: Number(commute.workDaysPerWeek) || 0,
+            busDaysPerWeek: Number(commute.busDaysPerWeek) || 0,
+            busDayCost: Number(commute.busDayCost) || 0,
+            altDayCost: Number(commute.altDayCost) || 0,
+            cap: commute.cap ? Number(commute.cap) : null,
+          },
+          cycle
+        )
+      : null;
+
+  // Con calculadora, el monto lo dan los días (vista previa; el servidor lo recalcula).
+  useEffect(() => {
+    if (preview && preview.amount > 0 && Number(form.getValues('amount')) !== preview.amount)
+      form.setValue('amount', preview.amount, { shouldValidate: true });
+  }, [preview, form]);
 
   const onSubmit = form.handleSubmit(async (values) => {
     const result = editing
@@ -178,6 +206,112 @@ export function SubscriptionFormDialog({
             )}
           </div>
 
+          {kind === 'transport' && (
+            <div className="flex flex-col gap-3 rounded-md border border-border/60 p-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={!!commute}
+                  onChange={(e) =>
+                    form.setValue(
+                      'commute',
+                      e.target.checked
+                        ? {
+                            workDaysPerWeek: 5,
+                            busDaysPerWeek: 5,
+                            busDayCost: 0,
+                            altDayCost: 0,
+                            cap: null,
+                          }
+                        : null
+                    )
+                  }
+                />
+                Calcular por días a la semana (bus vs. bici u otro medio)
+              </label>
+              {commute && (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="c-work">Días de trabajo / semana</Label>
+                      <Input
+                        id="c-work"
+                        type="number"
+                        min={1}
+                        max={7}
+                        {...form.register('commute.workDaysPerWeek')}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="c-bus">Días en bus / semana</Label>
+                      <Input
+                        id="c-bus"
+                        type="number"
+                        min={0}
+                        max={7}
+                        {...form.register('commute.busDaysPerWeek')}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="c-busc">Costo de un día en bus (ida y vuelta)</Label>
+                      <Input
+                        id="c-busc"
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        {...form.register('commute.busDayCost')}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="c-alt">Costo de un día en bici / otro medio</Label>
+                      <Input
+                        id="c-alt"
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        {...form.register('commute.altDayCost')}
+                      />
+                    </div>
+                    <div className="col-span-2 flex flex-col gap-1.5">
+                      <Label htmlFor="c-cap">Tope por ciclo (opcional)</Label>
+                      <Input
+                        id="c-cap"
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        {...form.register('commute.cap', {
+                          setValueAs: (v) => (v === '' || v === null || Number(v) === 0 ? null : Number(v)),
+                        })}
+                      />
+                    </div>
+                  </div>
+                  {form.formState.errors.commute && (
+                    <p className="text-xs text-danger">
+                      {Object.values(form.formState.errors.commute)
+                        .map((e) => (e && typeof e === 'object' && 'message' in e ? String(e.message) : ''))
+                        .filter(Boolean)
+                        .join(' · ') || 'Revisa los datos del transporte.'}
+                    </p>
+                  )}
+                  {preview ? (
+                    <p className="text-xs text-muted-foreground">
+                      {formatMoney(preview.weekly, currency)} por semana →{' '}
+                      <strong className="text-foreground">{formatMoney(preview.amount, currency)}</strong> por
+                      ciclo
+                      {preview.capped
+                        ? ` (tope aplicado; sin tope serían ${formatMoney(preview.uncapped, currency)})`
+                        : ''}
+                      .
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Elige el ciclo para calcular el monto.</p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-primary" {...form.register('isEssential')} />
             Es un gasto esencial (necesario para vivir)
@@ -186,7 +320,15 @@ export function SubscriptionFormDialog({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="amount">Monto</Label>
-              <Input id="amount" type="number" step="0.01" min="0.01" {...form.register('amount')} />
+              <Input
+                id="amount"
+                type="number"
+                step="0.01"
+                min="0.01"
+                readOnly={!!commute}
+                {...form.register('amount')}
+              />
+              {commute && <p className="text-xs text-muted-foreground">Calculado con los días.</p>}
               {form.formState.errors.amount && (
                 <p className="text-xs text-danger">{form.formState.errors.amount.message}</p>
               )}

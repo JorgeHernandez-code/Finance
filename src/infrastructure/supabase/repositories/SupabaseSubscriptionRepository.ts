@@ -12,7 +12,7 @@ import type {
 } from '@/domain/entities/Subscription';
 
 const SELECT_WITH_JOINS =
-  'id, name, kind, is_essential, debt_id, last_reviewed_at, amount_is_estimate, cycle_confirmed, notes, category_id, account_id, amount, currency, billing_cycle, next_billing_date, status, icon, color, created_at, categories:category_id(name), accounts:account_id(name)';
+  'id, name, kind, is_essential, debt_id, last_reviewed_at, amount_is_estimate, cycle_confirmed, notes, commute_work_days, commute_bus_days, commute_bus_day_cost, commute_alt_day_cost, amount_cap, category_id, account_id, amount, currency, billing_cycle, next_billing_date, status, icon, color, created_at, categories:category_id(name), accounts:account_id(name)';
 
 interface RawSubscriptionRow {
   id: string;
@@ -25,6 +25,11 @@ interface RawSubscriptionRow {
   amount_is_estimate: boolean;
   cycle_confirmed: boolean;
   notes: string | null;
+  commute_work_days: number | null;
+  commute_bus_days: number | null;
+  commute_bus_day_cost: number | null;
+  commute_alt_day_cost: number | null;
+  amount_cap: number | null;
   kind: RecurringKind;
   is_essential: boolean;
   debt_id: string | null;
@@ -36,6 +41,17 @@ interface RawSubscriptionRow {
   created_at: string;
   categories: { name: string } | null;
   accounts: { name: string } | null;
+}
+
+function commuteColumns(input: SubscriptionInput) {
+  const c = input.commute ?? null;
+  return {
+    commute_work_days: c?.workDaysPerWeek ?? null,
+    commute_bus_days: c?.busDaysPerWeek ?? null,
+    commute_bus_day_cost: c?.busDayCost ?? null,
+    commute_alt_day_cost: c?.altDayCost ?? null,
+    amount_cap: c?.cap ?? null,
+  };
 }
 
 function mapRow(row: RawSubscriptionRow): Subscription {
@@ -57,6 +73,19 @@ function mapRow(row: RawSubscriptionRow): Subscription {
     amountIsEstimate: row.amount_is_estimate ?? false,
     cycleConfirmed: row.cycle_confirmed ?? true,
     notes: row.notes ?? null,
+    commute:
+      row.commute_work_days === null ||
+      row.commute_bus_days === null ||
+      row.commute_bus_day_cost === null ||
+      row.commute_alt_day_cost === null
+        ? null
+        : {
+            workDaysPerWeek: row.commute_work_days,
+            busDaysPerWeek: row.commute_bus_days,
+            busDayCost: Number(row.commute_bus_day_cost),
+            altDayCost: Number(row.commute_alt_day_cost),
+            cap: row.amount_cap === null ? null : Number(row.amount_cap),
+          },
     status: row.status,
     icon: row.icon,
     color: row.color,
@@ -101,6 +130,7 @@ export class SupabaseSubscriptionRepository implements ISubscriptionRepository {
         amount_is_estimate: input.amountIsEstimate,
         cycle_confirmed: input.cycleConfirmed,
         notes: input.notes ?? null,
+        ...commuteColumns(input),
         icon: input.icon,
         color: input.color,
       })
@@ -132,6 +162,7 @@ export class SupabaseSubscriptionRepository implements ISubscriptionRepository {
         amount_is_estimate: input.amountIsEstimate,
         cycle_confirmed: input.cycleConfirmed,
         notes: input.notes ?? null,
+        ...commuteColumns(input),
         icon: input.icon,
         color: input.color,
       })

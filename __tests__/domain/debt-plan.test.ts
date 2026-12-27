@@ -176,3 +176,86 @@ describe('plan de pago por quincena', () => {
     expect(cop.quincenas[0]!.income).toBe(0);
   });
 });
+
+describe('cuando no alcanza: qué pagar primero y qué negociar', () => {
+  // Cifras ficticias. Hoy 15 oct: entra 1.000 de la quincena.
+  const scenario = () =>
+    base({
+      accounts: [account({ id: 'acc-cop', currency: 'COP', currentBalance: 100 })],
+      incomeSources: [income({ amount: 2000 })],
+      recurring: [
+        recurring({
+          id: 'sub',
+          name: 'Streaming',
+          amount: 50,
+          nextBillingDate: '2026-10-15',
+          isEssential: false,
+        }),
+      ],
+      debts: [
+        debt({
+          id: 'credito',
+          creditorName: 'Crédito',
+          kind: 'bank_loan',
+          priority: 'high',
+          remainingBalance: 500,
+          installmentAmount: 500,
+          nextPaymentDate: '2026-10-15',
+        }),
+        debt({
+          id: 'amigo',
+          creditorName: 'Amigo',
+          kind: 'personal_loan',
+          remainingBalance: 200,
+          installmentAmount: 200,
+          nextPaymentDate: '2026-10-15',
+        }),
+        debt({
+          id: 'familia',
+          creditorName: 'Familia',
+          kind: 'family',
+          remainingBalance: 900,
+          installmentAmount: 300,
+          nextPaymentDate: '2026-10-15',
+        }),
+      ],
+    });
+
+  it('parte del saldo disponible, respeta el colchón y paga por prioridad', () => {
+    const q = buildDebtPayoffPlan(scenario(), { reserve: { COP: 200 } }).byCurrency[0]!.quincenas[0]!;
+    expect(q.startingCash).toBe(100);
+    expect(q.reserve).toBe(200);
+    // 100 + 1.000 − 200 = 900: Crédito 500, Amigo 200, Familia 200 de 300; Streaming nada.
+    expect(q.payments.filter((p) => p.type === 'fixed').map((p) => [p.name, p.amount])).toEqual([
+      ['Crédito', 500],
+      ['Amigo', 200],
+      ['Familia', 200],
+    ]);
+    expect(q.shortfalls.map((x) => [x.name, x.pay, x.short, x.advice])).toEqual([
+      ['Familia', 200, 100, 'negotiate'],
+      ['Streaming', 0, 50, 'pause'],
+    ]);
+    expect(q.shortfall).toBe(150);
+    expect(q.free).toBe(0);
+    expect(q.canSpend).toBe(0);
+  });
+
+  it('nunca muestra valores negativos', () => {
+    const plan = buildDebtPayoffPlan(scenario(), { reserve: { COP: 5000 } });
+    const q = plan.byCurrency[0]!.quincenas[0]!;
+    for (const v of [q.free, q.canSpend, q.toDebts, q.shortfall]) expect(v).toBeGreaterThanOrEqual(0);
+    expect(q.payments).toEqual([]);
+    expect(q.shortfalls.every((x) => x.pay === 0 && x.short > 0)).toBe(true);
+    expect(plan.byCurrency[0]!.deficit).toBe(true);
+  });
+
+  it('una obligación prioritaria que no alcanza se marca para cubrir, no para negociar', () => {
+    const q = buildDebtPayoffPlan(scenario(), { startingCash: { COP: 0 }, reserve: { COP: 700 } })
+      .byCurrency[0]!.quincenas[0]!;
+    expect(q.shortfalls.find((x) => x.name === 'Crédito')).toMatchObject({
+      pay: 300,
+      short: 200,
+      advice: 'cover',
+    });
+  });
+});

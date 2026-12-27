@@ -11,7 +11,11 @@
  *   · interés desconocido → 0 (se marca "por confirmar");
  *   · deudas con saldo desconocido → no se programan (por confirmar);
  *   · recurrentes sin fecha → su equivalente mensual repartido en dos quincenas;
- *   · el interés mensual se aplica por mitades en cada quincena.
+ *   · el interés mensual se aplica por mitades en cada quincena;
+ *   · la primera quincena parte del dinero disponible real (saldos ≥ 0);
+ *   · si no alcanza, se paga en orden de prioridad (dejando el colchón para
+ *     vivir) y lo que falta se lista como "negociar / aplazar". Ningún valor
+ *     mostrado es negativo: el faltante se informa aparte.
  */
 import { addDaysIso, addMonthsIso, monthEnd, monthStart, type IsoDate } from '@/shared/lib/dates';
 import { addToTotals, sumMoney, type CurrencyTotals } from '@/shared/lib/money';
@@ -116,15 +120,45 @@ export interface PlanPayment {
   amount: number;
   /** fixed = cuota fija (recurrente enlazado o cuota pactada); extra = abono del plan. */
   type: 'fixed' | 'extra';
+  /** Fecha de cobro dentro de la quincena (si se conoce). */
+  date?: IsoDate | null;
+}
+
+/**
+ * Lo que no alcanza a pagarse en la quincena.
+ *   · negotiate: deuda flexible (familia, amigos, otras): abonar y pedir plazo.
+ *   · cover: obligación prioritaria (vencida, servicio, con interés, tercero que
+ *     exige): buscar cómo cubrirla antes de la fecha.
+ *   · pause: gasto recurrente no esencial: pausarlo o aplazarlo.
+ */
+export interface PlanShortfall {
+  name: string;
+  debtId: string | null;
+  recurringId: string | null;
+  date: IsoDate | null;
+  due: number;
+  /** Lo que sí alcanza a pagarse. */
+  pay: number;
+  /** Lo que falta (due − pay). */
+  short: number;
+  advice: 'negotiate' | 'cover' | 'pause';
 }
 
 export interface QuincenaPlan extends Quincena {
+  /** Dinero disponible al empezar (solo la primera quincena; las demás, 0). */
+  startingCash: number;
   income: number;
+  /** Colchón para vivir (comida, arriendo, servicios) que no se toca. */
+  reserve: number;
+  /** Recurrentes programados (no enlazados a deudas). */
   recurring: number;
-  /** Cuotas fijas de deudas (incluidas las enlazadas a recurrentes). */
+  /** Cuotas fijas de deudas programadas (incluidas las enlazadas a recurrentes). */
   fixedDebt: number;
-  /** Ingresos − recurrentes − cuotas fijas. Negativo = no alcanza. */
+  /** Lo que queda después de pagar lo que alcanza. Nunca negativo. */
   free: number;
+  /** Total que no alcanza a pagarse (ver shortfalls). 0 = todo cubierto. */
+  shortfall: number;
+  shortfalls: PlanShortfall[];
   /** Abono adicional sugerido a deudas. */
   toDebts: number;
   /** Lo que se puede gastar sin romper el plan. */
@@ -167,6 +201,8 @@ export interface DebtPayoffPlan {
   today: IsoDate;
   order: DebtPlanGroup[];
   share: number;
+  /** Colchón por quincena y moneda usado en el cálculo. */
+  reserve: Partial<Record<string, number>>;
   byCurrency: CurrencyPlan[];
   /** Datos estimados o faltantes (para marcarlos "por confirmar"). */
   toConfirm: string[];
@@ -190,7 +226,25 @@ export interface PlanOptions {
   share?: number;
   /** Quincenas a mostrar en detalle. */
   show?: number;
+  /** Dinero disponible hoy por moneda. Por defecto, la suma de saldos ≥ 0 de las cuentas. */
+  startingCash?: Partial<Record<string, number>>;
+  /** Colchón por quincena y moneda para vivir (no se usa para pagar). Por defecto 0. */
+  reserve?: Partial<Record<string, number>>;
 }
+
+interface Due {
+  name: string;
+  amount: number;
+  date: IsoDate | null;
+  /** Menor = se paga antes. */
+  rank: number;
+  debt: SimDebt | null;
+  recurringId: string | null;
+  essential: boolean;
+}
+
+const round2 = (x: number) => Math.round(x * 100) / 100;
+const FLEXIBLE_GROUPS = new Set<DebtPlanGroup>(['family', 'other']);
 
 /** Arma el plan de pago de deudas por quincena, separado por moneda. */
 export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions = {}): DebtPayoffPlan {
@@ -198,12 +252,18 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
   const order = normalizeOrder(options.order ?? s.debtPlanOrder);
   const share = Math.min(1, Math.max(0, options.share ?? DEFAULT_DEBT_SHARE));
   const show = options.show ?? 6;
+  const cashFor = (currency: string) =>
+    options.startingCash?.[currency] ??
+    sumMoney(s.accounts.filter((a) => a.currency === currency).map((a) => Math.max(a.currentBalance, 0)));
+  const reserveFor = (currency: string) => Math.max(0, options.reserve?.[currency] ?? 0);
   const toConfirm: string[] = [];
   const assumptions = [
     `${Math.round(share * 100)}% de lo libre de cada quincena va a deudas; el resto es lo que puedes gastar.`,
     'Ingresos: sueldo neto y remesas esperados (la prima y otros pagos pendientes NO cuentan hasta que los confirmes).',
     'Monedas separadas: no se suman COP y CLP.',
     'El interés mensual se aplica por mitades cada quincena.',
+    'La primera quincena parte de tu dinero disponible real (saldos en positivo). Lo que sobra de una quincena no se pasa a la siguiente (se supone gastado).',
+    'Si no alcanza: primero esenciales, luego cuotas en el orden de prioridad, al final suscripciones no esenciales. Lo que falta se marca para negociar, cubrir o pausar.',
   ];
 
   const open = s.debts
@@ -280,8 +340,7 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
       );
 
       const payments: PlanPayment[] = [];
-      let recurring = 0;
-      let fixedDebt = 0;
+      const dues: Due[] = [];
 
       for (const r of recurringInCurrency) {
         const linked = r.debtId ? schedulable.find((d) => d.view.id === r.debtId) : undefined;
@@ -292,26 +351,20 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
         const dates = occurrences(r, from, q.end);
         let amount = sumMoney(dates.map(() => r.amount));
         if (!r.nextBillingDate) {
-          amount = Math.round(((monthlyEquivalent(r) ?? 0) / 2) * 100) / 100;
+          amount = round2((monthlyEquivalent(r) ?? 0) / 2);
           estimated = true;
         }
         if (r.amountIsEstimate) estimated = true;
         if (amount <= 0) continue;
-        if (linked) {
-          if (linked.balance <= 0) continue;
-          const pay = Math.min(amount, linked.balance);
-          linked.balance = Math.round((linked.balance - pay) * 100) / 100;
-          linked.paid += pay;
-          fixedDebt += pay;
-          payments.push({
-            debtId: linked.view.id,
-            name: linked.view.creditorName,
-            amount: pay,
-            type: 'fixed',
-          });
-        } else {
-          recurring += amount;
-        }
+        dues.push({
+          name: linked ? linked.view.creditorName : r.name,
+          amount,
+          date: dates[0] ?? null,
+          rank: linked ? rank(linked) : r.isEssential ? -1 : order.length + 1,
+          debt: linked ?? null,
+          recurringId: r.id,
+          essential: r.isEssential,
+        });
       }
 
       // Cuotas pactadas de deudas SIN recurrente enlazado.
@@ -323,33 +376,87 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
         let due = sumMoney(dates.map(() => d.view.installmentAmount!));
         if (!d.view.nextPaymentDate) due = d.view.installmentAmount / 2;
         if (due <= 0) continue;
-        const pay = Math.min(due, d.balance);
-        d.balance = Math.round((d.balance - pay) * 100) / 100;
-        d.paid += pay;
-        fixedDebt += pay;
-        payments.push({ debtId: d.view.id, name: d.view.creditorName, amount: pay, type: 'fixed' });
+        dues.push({
+          name: d.view.creditorName,
+          amount: due,
+          date: dates[0] ?? null,
+          rank: rank(d),
+          debt: d,
+          recurringId: null,
+          essential: false,
+        });
       }
 
-      const free = Math.round((income - recurring - fixedDebt) * 100) / 100;
-      if (free < 0) deficitSeen = deficitSeen || i < show;
-      let pool = free > 0 ? Math.round(free * share * 100) / 100 : 0;
+      dues.sort((x, y) => x.rank - y.rank || (x.date ?? '9999').localeCompare(y.date ?? '9999'));
+
+      const startingCash = i === 0 ? cashFor(currency) : 0;
+      const reserve = reserveFor(currency);
+      let cash = round2(startingCash + income - reserve);
+      let recurring = 0;
+      let fixedDebt = 0;
+      const shortfalls: PlanShortfall[] = [];
+
+      for (const due of dues) {
+        // Una cuota nunca supera lo que falta de la deuda.
+        const amount = due.debt ? Math.min(due.amount, due.debt.balance) : due.amount;
+        if (amount <= 0) continue;
+        if (due.debt) fixedDebt += amount;
+        else recurring += amount;
+        const pay = round2(Math.max(0, Math.min(amount, cash)));
+        cash = round2(cash - pay);
+        if (due.debt && pay > 0) {
+          due.debt.balance = round2(due.debt.balance - pay);
+          due.debt.paid += pay;
+          payments.push({
+            debtId: due.debt.view.id,
+            name: due.name,
+            amount: pay,
+            type: 'fixed',
+            date: due.date,
+          });
+        }
+        if (pay < amount) {
+          const advice: PlanShortfall['advice'] = due.debt
+            ? FLEXIBLE_GROUPS.has(due.debt.group) || due.debt.view.negotiable === 'yes'
+              ? 'negotiate'
+              : 'cover'
+            : due.essential
+              ? 'cover'
+              : 'pause';
+          shortfalls.push({
+            name: due.name,
+            debtId: due.debt?.view.id ?? null,
+            recurringId: due.debt ? null : due.recurringId,
+            date: due.date,
+            due: round2(amount),
+            pay,
+            short: round2(amount - pay),
+            advice,
+          });
+        }
+      }
+
+      const shortfall = sumMoney(shortfalls.map((x) => x.short));
+      if (shortfall > 0) deficitSeen = deficitSeen || i < show;
+      const free = Math.max(0, cash);
+      let pool = free > 0 ? round2(free * share) : 0;
       const toDebtsStart = pool;
       for (const d of schedulable) {
         if (pool <= 0) break;
         if (d.balance <= 0) continue;
         const pay = Math.min(pool, d.balance);
-        d.balance = Math.round((d.balance - pay) * 100) / 100;
+        d.balance = round2(d.balance - pay);
         d.paid += pay;
-        pool = Math.round((pool - pay) * 100) / 100;
+        pool = round2(pool - pay);
         payments.push({ debtId: d.view.id, name: d.view.creditorName, amount: pay, type: 'extra' });
       }
-      const toDebts = Math.round((toDebtsStart - pool) * 100) / 100;
+      const toDebts = round2(toDebtsStart - pool);
 
       // Interés del periodo (mitad del mensual) y cierre de deudas pagadas.
       for (const d of schedulable) {
         if (d.balance > 0) {
           d.quincenasOpen++;
-          if (d.rate > 0) d.balance = Math.round(d.balance * (1 + d.rate / 2) * 100) / 100;
+          if (d.rate > 0) d.balance = round2(d.balance * (1 + d.rate / 2));
         } else if (!d.payoff) {
           d.payoff = q.label;
           d.quincenasOpen++;
@@ -359,12 +466,16 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
       plans.push({
         ...q,
         start: from,
+        startingCash,
         income,
-        recurring: Math.round(recurring * 100) / 100,
-        fixedDebt: Math.round(fixedDebt * 100) / 100,
+        reserve,
+        recurring: round2(recurring),
+        fixedDebt: round2(fixedDebt),
         free,
+        shortfall,
+        shortfalls,
         toDebts,
-        canSpend: Math.max(0, Math.round((free - toDebts) * 100) / 100),
+        canSpend: Math.max(0, round2(free - toDebts)),
         payments,
         estimated,
       });
@@ -420,7 +531,7 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
       );
     if (deficitSeen)
       notes.push(
-        'En alguna de las próximas quincenas los recurrentes y cuotas superan los ingresos esperados.'
+        'En alguna de las próximas quincenas no alcanza para todo lo programado: mira "Negociar o aplazar" en esa quincena.'
       );
 
     const monthTotals: CurrencyTotals = {};
@@ -448,5 +559,13 @@ export function buildDebtPayoffPlan(s: FinancialSnapshot, options: PlanOptions =
     };
   });
 
-  return { today, order, share, byCurrency, toConfirm: [...new Set(toConfirm)], assumptions };
+  return {
+    today,
+    order,
+    share,
+    reserve: { ...(options.reserve ?? {}) },
+    byCurrency,
+    toConfirm: [...new Set(toConfirm)],
+    assumptions,
+  };
 }

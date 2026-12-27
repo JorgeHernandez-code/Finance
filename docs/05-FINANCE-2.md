@@ -169,3 +169,21 @@ Reglas nuevas en el código:
 - Nómina colombiana en `src/domain/finance/payroll.ts` (base comercial de 30 días, descuentos sobre el devengado, auxilio que no es base de descuentos, prima = (salario + auxilio) × días / 360). Los valores legales por año están en `payrollParameters.ts`.
 
 **Orden:** aplicar 0017 en Supabase → desplegar el código.
+
+## 7. Migración 0018: transporte por días, tasa real de cada envío y "qué negociar"
+
+**Transporte por días.** Un gasto recurrente de tipo *Transporte* puede calcularse con días en bus y días con otro medio (por ejemplo, bici hasta la estación), con el costo de un día de cada uno y un tope opcional por ciclo. El dominio (`domain/finance/commute.ts`) calcula el monto por ciclo (semanal, cada 14 días, mensual = 52/12 semanas…) y el caso de uso lo recalcula al guardar: el monto del formulario es solo vista previa. Los supuestos se guardan en `subscriptions.commute_*` y `amount_cap` para poder editarlos cada semana.
+
+**Tasa real de cada envío.** `create_transfer` (misma firma que en 0017) registra en `exchange_rates` la tasa **recibido ÷ enviado** cuando las cuentas tienen monedas distintas, con fecha del envío y fuente "Envío real". Un envío del mismo día reemplaza la tasa de ese día. Las remesas esperadas usan la tasa más reciente, así que se recalculan solas con cada envío. Sin servicios externos.
+
+**Plan de pago cuando no alcanza.** La primera quincena parte del dinero disponible real (saldos ≥ 0) y se puede fijar un *colchón para vivir* por quincena (`/plan?colchon=`). Se paga en este orden: recurrentes esenciales → cuotas de deudas según el orden de prioridad → recurrentes no esenciales. Lo que no alcanza aparece en "Negociar o aplazar" con la acción sugerida:
+
+| Acción | Cuándo |
+| --- | --- |
+| Negociar | Deuda flexible (familiares y amigos, "otras" o marcada como negociable): abonar lo posible y pedir plazo. |
+| Cubrir | Obligación prioritaria (vencida, servicio, con interés, tercero que exige pago): buscar cómo cubrirla antes de la fecha. |
+| Pausar | Recurrente no esencial. |
+
+Ningún valor del plan es negativo: el faltante se muestra aparte ("No alcanza para").
+
+**Despliegue:** aplicar 0018 en Supabase y después desplegar el código.

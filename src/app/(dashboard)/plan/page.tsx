@@ -8,9 +8,20 @@ import { loadFinance } from '../_lib/loadFinance';
 
 export const metadata = { title: 'Mi plan' };
 
-export default async function PlanPage({ searchParams }: { searchParams: Promise<{ share?: string }> }) {
+export default async function PlanPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ share?: string; colchon?: string }>;
+}) {
   const { snapshot } = await loadFinance();
-  const shareParam = Number((await searchParams).share);
+  const params = await searchParams;
+  const shareParam = Number(params.share);
+  const reserveParam = Number(params.colchon);
+  // Colchón para vivir por quincena, en la moneda principal.
+  const reserve =
+    Number.isFinite(reserveParam) && reserveParam > 0
+      ? { [snapshot.defaultCurrency]: Math.round(reserveParam) }
+      : undefined;
   const share =
     Number.isFinite(shareParam) && shareParam >= 0 && shareParam <= 100 ? shareParam / 100 : undefined;
   const done = (key: string, since: string) =>
@@ -18,7 +29,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   return (
     <PlanView
       plan={buildPlan(snapshot)}
-      payoff={buildDebtPayoffPlan(snapshot, { share })}
+      payoff={buildDebtPayoffPlan(snapshot, { share, reserve })}
       commitments={monthlyCommitments(snapshot)}
       defaultCurrency={snapshot.defaultCurrency}
       checkins={{

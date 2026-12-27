@@ -12,7 +12,22 @@ const optionalId = (none: string) =>
     .optional()
     .transform((value) => (!value || value === none ? null : value));
 
-export const subscriptionInputSchema = z.object({
+/** Transporte por semana: días en bus vs. otro medio (bici), con tope opcional por ciclo. */
+export const commuteSchema = z
+  .object({
+    workDaysPerWeek: z.coerce.number().int().min(1, 'Mínimo 1 día').max(7, 'Máximo 7 días'),
+    busDaysPerWeek: z.coerce.number().int().min(0, 'No puede ser negativo').max(7, 'Máximo 7 días'),
+    busDayCost: z.coerce.number().min(0, 'No puede ser negativo'),
+    altDayCost: z.coerce.number().min(0, 'No puede ser negativo'),
+    cap: z.coerce.number().positive('El tope debe ser mayor a 0').nullable(),
+  })
+  .refine((c) => c.busDaysPerWeek <= c.workDaysPerWeek, {
+    message: 'Los días en bus no pueden superar los días de trabajo',
+    path: ['busDaysPerWeek'],
+  });
+export type CommuteInputDto = z.infer<typeof commuteSchema>;
+
+const baseSubscriptionSchema = z.object({
   name: z.string().trim().min(1, 'Escribe un nombre').max(80, 'Máximo 80 caracteres'),
   kind: z.enum([
     'subscription',
@@ -54,10 +69,22 @@ export const subscriptionInputSchema = z.object({
     .nullable()
     .optional()
     .transform((value) => (value ? value : null)),
+  commute: commuteSchema.nullable().optional(),
   icon: z.enum(ICON_NAMES as [string, ...string[]]),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Color inválido'),
 });
+
+const commuteNeedsCycle = <T extends { commute?: unknown; billingCycle: unknown }>(v: T) =>
+  !v.commute || v.billingCycle !== null;
+const COMMUTE_CYCLE_ERROR = {
+  message: 'Elige cada cuánto apartas el transporte',
+  path: ['billingCycle'],
+};
+
+export const subscriptionInputSchema = baseSubscriptionSchema.refine(commuteNeedsCycle, COMMUTE_CYCLE_ERROR);
 export type SubscriptionInputDto = z.infer<typeof subscriptionInputSchema>;
 
-export const updateSubscriptionSchema = subscriptionInputSchema.extend({ id: z.string().uuid() });
+export const updateSubscriptionSchema = baseSubscriptionSchema
+  .extend({ id: z.string().uuid() })
+  .refine(commuteNeedsCycle, COMMUTE_CYCLE_ERROR);
 export type UpdateSubscriptionInput = z.infer<typeof updateSubscriptionSchema>;

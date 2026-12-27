@@ -1,3 +1,4 @@
+import type { CommutePlan } from '@/domain/finance/commute';
 import type { BillingCycle, RecurringKind } from '@/domain/finance/snapshot';
 
 export type { BillingCycle, RecurringKind };
@@ -25,6 +26,8 @@ export interface Subscription {
   /** false = frecuencia informada pero pendiente de confirmar. */
   cycleConfirmed: boolean;
   notes: string | null;
+  /** Transporte calculado por días en bus vs. otro medio. null = monto fijo. */
+  commute: CommutePlan | null;
   status: SubscriptionStatus;
   icon: string;
   color: string;

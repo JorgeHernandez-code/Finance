@@ -458,6 +458,11 @@ export interface Database {
           kind: RecurringKindDb;
           is_essential: boolean;
           debt_id: string | null;
+          commute_work_days: number | null;
+          commute_bus_days: number | null;
+          commute_bus_day_cost: number | null;
+          commute_alt_day_cost: number | null;
+          amount_cap: number | null;
           last_reviewed_at: string | null;
           amount_is_estimate: boolean;
           cycle_confirmed: boolean;
@@ -482,6 +487,11 @@ export interface Database {
           kind?: RecurringKindDb;
           is_essential?: boolean;
           debt_id?: string | null;
+          commute_work_days?: number | null;
+          commute_bus_days?: number | null;
+          commute_bus_day_cost?: number | null;
+          commute_alt_day_cost?: number | null;
+          amount_cap?: number | null;
           last_reviewed_at?: string | null;
           amount_is_estimate?: boolean;
           cycle_confirmed?: boolean;

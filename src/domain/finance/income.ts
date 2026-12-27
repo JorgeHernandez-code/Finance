@@ -129,7 +129,7 @@ export function expectedIncomeEvents(s: FinancialSnapshot, from: IsoDate, to: Is
             },
             detail: [
               rate
-                ? `Tasa ${inc.currency}→${destCurrency} registrada el ${rate.date}: ${rate.rate}. El valor real lo digitas al registrar la transferencia.`
+                ? `Tasa ${inc.currency}→${destCurrency} de tu último envío (o la registrada) del ${rate.date}: ${rate.rate}. Se recalcula con lo que realmente recibas en cada remesa.`
                 : `Sin tasa ${inc.currency}→${destCurrency} registrada: el monto que llega queda por confirmar.`,
               ...(inc.feeAmount
                 ? [`Comisión aprox. ${inc.feeAmount} ${inc.currency} (se registra como gasto aparte).`]

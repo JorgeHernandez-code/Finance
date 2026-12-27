@@ -162,6 +162,13 @@ export function TransferDialog({ open, onOpenChange, accounts, onSaved, preset }
               </Field>
             )}
           </div>
+          {crossCurrency && Number(amountOut) > 0 && Number(amountIn) > 0 && (
+            <p className="-mt-2 text-xs text-muted-foreground">
+              Tasa real de este envío: 1 {fromAccount?.currency} ={' '}
+              {(Number(amountIn) / Number(amountOut)).toLocaleString('es-CO', { maximumFractionDigits: 4 })}{' '}
+              {toAccount?.currency}. Se guarda como la tasa vigente desde esta fecha.
+            </p>
+          )}
           <Field
             label={`Comisión (opcional${fromAccount ? `, ${fromAccount.currency}` : ''})`}
             htmlFor="transfer-fee"

@@ -4,6 +4,7 @@ import type {
   RecurringKind,
   SubscriptionStatus,
 } from '@/domain/entities/Subscription';
+import type { CommutePlan } from '@/domain/finance/commute';
 
 export interface SubscriptionInput {
   name: string;
@@ -19,6 +20,7 @@ export interface SubscriptionInput {
   amountIsEstimate: boolean;
   cycleConfirmed: boolean;
   notes?: string | null;
+  commute?: CommutePlan | null;
   icon: string;
   color: string;
 }
